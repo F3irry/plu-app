@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Plu</title>
+<meta name="theme-color" content="#120d18">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Plu">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <div id="plu" aria-hidden="true"></div>
+  <div id="bubble" role="status"></div>
+  <button id="syncDot" class="dot" title="Sync status" aria-label="Sync status"></button>
+</header>
+<main id="view"></main>
+<nav id="tabs">
+  <button data-v="today">Today</button>
+  <button data-v="goals">Goals</button>
+  <button data-v="study">Study</button>
+  <button data-v="games">Games</button>
+  <button data-v="settings">Me</button>
+</nav>
+<div id="breakbar" hidden></div>
+<div id="stage" hidden>
+  <div id="stagebar"><button id="exitGame">Save &amp; exit</button><span id="stageTitle"></span><span id="stageTimer"></span></div>
+  <div id="gamebox"></div>
+</div>
+<div id="overlay" hidden></div>
+<script src="games/questions.js"></script>
+<script src="games/chase.js"></script>
+<script src="games/duel.js"></script>
+<script src="games/night.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

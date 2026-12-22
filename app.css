@@ -1,0 +1,49 @@
+:root{--bg:#120d18;--card:#1e1627;--card2:#281d34;--ink:#f3eaf7;--dim:#a898b4;--plum:#8e4fb8;--pink:#ff7eb6;--ok:#5fd39a;--warn:#ffb347;--bad:#ff5c7a;--r:16px}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+button{font:inherit;color:inherit;border:0;border-radius:12px;background:var(--card2);padding:10px 14px;cursor:pointer}
+button.pri{background:var(--plum);font-weight:600}
+button.ghost{background:transparent;color:var(--dim)}
+input,textarea,select{font:inherit;color:var(--ink);background:var(--card2);border:1px solid #3a2c48;border-radius:12px;padding:10px 12px;width:100%}
+header#top{display:flex;align-items:center;gap:10px;padding:10px 16px}
+#plu{width:56px;height:56px;flex:none}
+#plu svg{width:100%;height:100%}
+#bubble{flex:1;background:var(--card);border-radius:14px;padding:8px 12px;font-size:14px;min-height:40px;position:relative}
+#bubble:before{content:"";position:absolute;left:-6px;top:16px;border:6px solid transparent;border-right-color:var(--card);border-left:0}
+.dot{width:14px;height:14px;padding:0;border-radius:50%;background:#555;flex:none}
+.dot.ok{background:var(--ok)}.dot.busy{background:var(--warn)}.dot.err{background:var(--bad)}
+main{flex:1;overflow-y:auto;padding:4px 16px 100px}
+nav#tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0d0912ee;backdrop-filter:blur(10px);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:4px;z-index:5}
+nav#tabs button{flex:1;background:transparent;color:var(--dim);font-size:13px;padding:10px 0}
+nav#tabs button.on{color:var(--pink);font-weight:700}
+h2{font-size:22px;margin:14px 0 8px}h3{font-size:16px;margin:16px 0 6px;color:var(--dim);font-weight:600}
+.card{background:var(--card);border-radius:var(--r);padding:14px;margin:8px 0}
+.row{display:flex;align-items:center;gap:10px}
+.task{display:flex;gap:12px;align-items:flex-start;padding:12px;background:var(--card);border-radius:14px;margin:6px 0}
+.task .chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--plum);flex:none;padding:0;background:transparent;margin-top:2px}
+.task.done .chk{background:var(--plum)}
+.task.done .tt{text-decoration:line-through;color:var(--dim)}
+.tt{font-weight:600}.meta{color:var(--dim);font-size:13px}
+.det{white-space:pre-wrap;font-size:14px;color:#d9cce2;margin-top:6px;display:none}
+.task.open .det{display:block}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--card2);color:var(--dim)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.game{background:var(--card);border-radius:var(--r);padding:14px;text-align:left;display:flex;flex-direction:column;gap:6px;min-height:150px}
+.game .ic{font-size:34px}.game b{font-size:16px}.game small{color:var(--dim)}
+.game.locked{opacity:.5}
+#breakbar{position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--plum);border-radius:14px;padding:10px 14px;z-index:6;display:flex;justify-content:space-between;align-items:center}
+#stage{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#stagebar{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#0d0912}
+#stagebar button{padding:6px 10px;font-size:14px}#stageTitle{flex:1;font-weight:600}#stageTimer{font-variant-numeric:tabular-nums;color:var(--pink)}
+#gamebox{flex:1;position:relative;overflow:hidden;touch-action:none}
+#gamebox canvas{position:absolute;inset:0;width:100%;height:100%}
+#overlay{position:fixed;inset:0;background:#000c;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+#overlay .card{max-width:420px;width:100%;text-align:center}
+.prog{height:8px;background:var(--card2);border-radius:99px;overflow:hidden}.prog i{display:block;height:100%;background:var(--pink)}
+.steps label{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid #2c2138}
+.big{font-size:40px;font-weight:800}
+.choice{display:block;width:100%;text-align:left;margin:6px 0;background:var(--card2)}
+.choice.right{background:#1f5a3f}.choice.wrong{background:#6b1f33}
+a{color:var(--pink)}
