@@ -43,10 +43,11 @@ table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-bottom:1px s
 </head>
 <body>
 <header><div id="dol"></div><div id="bub"></div><small>ChiroFit Miami<br>Dr. Zeaiter</small></header>
-<nav><button data-v="note" class="on">🩺 Note</button><button data-v="today">📅 Today</button><button data-v="talk">💬 Talk to Dolphine</button><button data-v="set">⚙️ Settings</button></nav>
+<nav><button data-v="note" class="on">🩺 Note</button><button data-v="today">📅 Today</button><button data-v="ai">🧠 Dolphine AI</button><button data-v="talk">💬 Talk to Dolphine</button><button data-v="set">⚙️ Settings</button></nav>
 <main>
 <section id="v-note"></section>
 <section id="v-today" hidden></section>
+<section id="v-ai" hidden></section>
 <section id="v-talk" hidden></section>
 <section id="v-set" hidden></section>
 </main>
@@ -122,10 +123,11 @@ function noteText(){
  if(N.posture.length) obj.push(`Postural analysis: ${list(N.posture)}.`);
  if(N.palp.length&&N.muscles.length) obj.push(`Palpation revealed ${list(N.palp)} of the ${list(N.muscles)}.`);
  else if(N.palp.length) obj.push(`Palpation revealed ${list(N.palp)}.`);
+ else if(N.muscles.length) obj.push(`Palpation revealed tenderness and hypertonicity of the ${list(N.muscles)}.`);
  const romL=Object.entries(N.rom).filter(([,v])=>v&&v!=='WNL'?true:v==='WNL').map(([k,v])=>`${k} ${v==='WNL'?'within normal limits':v==='reduced'?'reduced':'reduced and painful'}`);
  if(romL.length) obj.push(`Range of motion: ${romL.join('; ')}.`);
  const orth=Object.entries(N.ortho).filter(([,v])=>v);
- if(orth.length) obj.push(`Orthopedic testing: ${orth.map(([k,v])=>`${k} ${v}`).join('; ')}.`);
+ if(orth.length){const pos=orth.filter(([,v])=>v!=='negative'),neg=orth.filter(([,v])=>v==='negative').map(([k])=>k);obj.push(`Orthopedic testing: ${[pos.map(([k,v])=>`${k} ${v}`).join('; '),neg.length?`negative for ${list(neg)}`:''].filter(Boolean).join('; ')}.`)}
  if(N.segs.length) obj.push(`Segmental dysfunction / subluxation noted at ${list(N.segs)}.`);
  if(N.neuro) obj.push('Neurological screening: deep tendon reflexes, dermatomal sensation and myotomal strength within normal limits.');
  if(N.obj.trim()) obj.push(N.obj.trim());
@@ -154,7 +156,7 @@ const chips=(key,opts,{multi=true,cls=''}={})=>`<div class="chips">${opts.map(o=
 function vNote(){
  const ortho=C.ortho.map(t=>`<tr><td>${esc(t)}</td><td><div class="chips">${['positive L','positive R','positive','negative'].map(v=>`<button class="chip ${N.ortho[t]===v?(v==='negative'?'neg':'pos'):''}" data-ortho="${esc(t)}" data-v="${v}">${v}</button>`).join('')}</div></td></tr>`).join('');
  const rom=Object.keys(C.rom).map(r=>`<div class="row" style="margin:4px 0"><b style="width:80px">${r}</b>${['WNL','reduced','reduced with pain'].map(v=>`<button class="chip ${N.rom[r]===v?'on':''}" data-rom="${r}" data-v="${v}">${v}</button>`).join('')}</div>`).join('');
- return `<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
+ return `${quickBar()}<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
  <div class="grid2" style="margin-top:12px"><div>
  <div class="card"><h2>S: Subjective</h2><h3>Visit</h3>${chips('visit',C.visit,{multi:false})}
  <h3>Complaint</h3>${chips('complaints',C.complaint)}<h3>Side</h3>${chips('side',C.side)}<h3>Quality</h3>${chips('quality',C.quality)}<h3>Frequency</h3>${chips('freq',C.freq,{multi:false})}
@@ -163,7 +165,7 @@ function vNote(){
  <h3>Progress</h3><div class="row">${chips('progress',C.progress,{multi:false})} <input type="number" data-f="pct" placeholder="%" value="${esc(N.pct)}" style="width:80px"></div>
  <h3>Function</h3>${chips('func',C.func)}<h3>Anything else (no identifiers)</h3><textarea data-f="subj">${esc(N.subj)}</textarea></div>
  <div class="card"><h2>O: Objective</h2><h3>Posture</h3>${chips('posture',C.posture)}<h3>Palpation</h3>${chips('palp',C.palp)}<h3>Muscles</h3>${chips('muscles',C.muscles)}
- <h3>Range of motion</h3>${rom}<h3>Orthopedic tests</h3><table class="ortho">${ortho}</table>
+ <h3>Range of motion</h3>${rom}<h3>Orthopedic tests</h3><table class="ortho">${ortho}</table><button class="chip" data-restneg="1" style="margin-top:6px">Mark all other tests negative</button>
  <h3>Segmental dysfunction</h3>${chips('segs',C.segs)}
  <h3>Neuro</h3><button class="chip ${N.neuro?'on':''}" data-neuro="1">Reflexes, sensation, strength WNL</button><h3>Anything else</h3><textarea data-f="obj">${esc(N.obj)}</textarea></div>
  <div class="card"><h2>A: Assessment</h2><h3>Diagnoses (ICD-10)</h3><div class="chips">${C.dx.map(([c,d])=>`<button class="chip ${ON(N.dx,c)?'on':''}" data-k="dx" data-v="${c}" data-m="1" title="${esc(d)}">${c} · ${esc(d.replace('Segmental and somatic dysfunction of ','SD '))}</button>`).join('')}</div>
@@ -175,38 +177,46 @@ function vNote(){
  <h3>Anything else</h3><textarea data-f="plan">${esc(N.plan)}</textarea></div>
  </div><div><div class="card sticky"><div class="row" style="justify-content:space-between"><h2>Note preview</h2><div class="seg">${['concise','standard','detailed'].map(s=>`<button data-style="${s}" class="${LS.get('style','standard')===s?'on':''}">${s}</button>`).join('')}</div></div>
  <div id="phiw" class="warn"></div><div id="out"></div>
- <div class="row" style="margin-top:10px"><button class="btn pri big" id="copy">📋 Copy note &amp; clear</button><button class="btn" id="clr">Start over</button></div>
+ <div class="row" style="margin-top:10px"><button class="btn big" id="polish" title="Rewrites the note with the AI that runs on this computer">✨ Polish wording</button><span id="aist" style="font-size:12px;color:var(--dim)"></span></div><div class="row" style="margin-top:8px"><button class="btn pri big" id="copy">📋 Copy note &amp; clear</button><button class="btn" id="clr">Start over</button></div>
  <p style="font-size:12px;color:var(--dim)">Codes are suggestions. Verify against documentation and payer rules before billing.</p></div></div></div>`;
 }
-function refreshOut(){const t=noteText();$('#out').textContent=t;
+function refreshOut(){autoFill();const t=aiText||noteText();$('#out').textContent=t;$('#out').contentEditable=aiText?'true':'false';
  const raw=[N.subj,N.obj,N.assess,N.plan].join(' ');
  const bad=/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{3}-\d{2}-\d{4}\b|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\bDOB\b|@[a-z0-9-]+\./i.test(raw);
  $('#phiw').textContent=bad?'⚠️ That looks like a date, phone number, email or ID in a free-text box. Please remove patient identifiers.':''}
 function bindNote(){
  const v=$('#v-note');
  v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(!['polish','copy'].includes(b.id))aiText='';
   if(b.dataset.k){const k=b.dataset.k,val=b.dataset.v;if(b.dataset.m==='1')TOG(N[k],val);else N[k]=N[k]===val?'':val;
    if(k==='complaints') autoSuggest(val);}
   else if(b.dataset.ortho){N.ortho[b.dataset.ortho]=N.ortho[b.dataset.ortho]===b.dataset.v?'':b.dataset.v}
   else if(b.dataset.rom){N.rom[b.dataset.rom]=N.rom[b.dataset.rom]===b.dataset.v?'':b.dataset.v}
   else if(b.dataset.neuro){N.neuro=!N.neuro}
+  else if(b.dataset.restneg){C.ortho.forEach(t=>{if(!N.ortho[t])N.ortho[t]='negative'})}
+  else if(b.dataset.tpl){applyTemplate(b.dataset.tpl)}
+  else if(b.id==='savetpl'){return saveTemplate()}
+  else if(b.id==='deltpl'){return delTemplates()}
+  else if(b.id==='shortgo'){parseShort($('#short').value)}
+  else if(b.id==='polish'){return polishNote()}
   else if(b.dataset.style){LS.set('style',b.dataset.style)}
   else if(b.id==='copy'){return copyNote()}
   else if(b.id==='clr'){if(confirmClear())return;}
   else return;
   const y=scrollY;render('note');scrollTo(0,y)};
- v.oninput=e=>{const f=e.target.dataset.f,m=e.target.dataset.min;if(f){N[f]=e.target.value;refreshOut()}if(m){N.therapyMin[m]=e.target.value;refreshOut()}};
+ v.oninput=e=>{if(e.target.id==='out'||e.target.id==='short')return;const f=e.target.dataset.f,m=e.target.dataset.min;if(f){N[f]=e.target.value;aiText='';refreshOut()}if(m){N.therapyMin[m]=e.target.value;refreshOut()}};
  v.onchange=v.oninput;
+ $('#short').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();parseShort(e.target.value);aiText='';const y=scrollY;render('note');scrollTo(0,y)}};
  refreshOut();
 }
 function autoSuggest(c){
- const map={'Neck pain':{m:['cervical paraspinals','upper trapezius','suboccipitals'],r:'Cervical'},'Headaches':{m:['suboccipitals','upper trapezius','SCM'],r:'Cervical'},'Low back pain':{m:['lumbar paraspinals','quadratus lumborum'],r:'Lumbar'},'Mid back pain':{m:['thoracic paraspinals','rhomboids'],r:'Thoracic'},'Upper back pain':{m:['rhomboids','upper trapezius','levator scapulae'],r:'Thoracic'},'SI joint pain':{m:['gluteus medius','piriformis'],r:'Pelvic'},'Radiating leg symptoms':{m:['piriformis','lumbar paraspinals'],r:'Lumbar'}};
+ const map={'Neck pain':{m:['cervical paraspinals','upper trapezius','suboccipitals'],r:'Cervical',dx:['M99.01','M54.2']},'Headaches':{m:['suboccipitals','upper trapezius','SCM'],r:'Cervical',dx:['M99.01','G44.209']},'Low back pain':{m:['lumbar paraspinals','quadratus lumborum'],r:'Lumbar',dx:['M99.03','M54.50']},'Mid back pain':{m:['thoracic paraspinals','rhomboids'],r:'Thoracic',dx:['M99.02','M54.6']},'Upper back pain':{m:['rhomboids','upper trapezius','levator scapulae'],r:'Thoracic',dx:['M99.02','M54.6']},'SI joint pain':{m:['gluteus medius','piriformis'],r:'Pelvic',dx:['M99.05']},'Radiating leg symptoms':{m:['piriformis','lumbar paraspinals'],r:'Lumbar',dx:['M99.03']},'Muscle tightness':{m:[],r:'Thoracic',dx:['M62.830']}};
  const s=map[c];if(!s||!ON(N.complaints,c))return;
- s.m.forEach(x=>ON(N.muscles,x)||N.muscles.push(x));if(!ON(N.cmt,s.r))N.cmt.push(s.r);
+ s.m.forEach(x=>ON(N.muscles,x)||N.muscles.push(x));if(!ON(N.cmt,s.r))N.cmt.push(s.r);(s.dx||[]).forEach(d=>ON(N.dx,d)||N.dx.push(d));
 }
-function confirmClear(){N=blank();say('Fresh note, ready when you are! 🐬');return false}
+function confirmClear(){N=blank();aiText='';say('Fresh note, ready when you are! 🐬');return false}
 async function copyNote(){
- const t=noteText();
+ const t=aiText?$('#out').innerText:noteText();aiText='';
  try{await navigator.clipboard.writeText(t)}catch{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
  const d=LS.get('day',{date:today(),notes:0});if(d.date!==today()){d.date=today();d.notes=0}d.notes++;LS.set('day',d);
  N=blank();render('note');scrollTo(0,0);
@@ -263,9 +273,9 @@ function reply(q){
  if(/code|cpt|icd/.test(s))return 'CMT codes: 98940 (1-2 regions), 98941 (3-4), 98942 (5), 98943 (extraspinal). In the Note tab I pick these automatically from the regions you tap. Always verify before billing.';
  if(/help|what can you do/.test(s))return 'I can: build SOAP notes from taps (Note tab), keep reminders and send them to your phone, run timers, count today\'s notes, and cheer you on. Everything stays on this computer. 🐬';
  if(/thank/.test(s))return 'Anytime! Eee-eee! 🐬💙';
- return 'I\'m a simple dolphin and I work offline, so I only understand a few things. Try "help" to see what I can do! 🐬';
+ return null;
 }
-function bindTalk(){$('#chatf').onsubmit=e=>{e.preventDefault();const q=new FormData(e.target).get('q').trim();if(!q)return;chat.push({me:1,t:q},{t:reply(q)});chat=chat.slice(-40);render('talk');$('#chatf input').focus()}}
+function bindTalk(){$('#chatf').onsubmit=async e=>{e.preventDefault();const q=new FormData(e.target).get('q').trim();if(!q)return;let r=reply(q);chat.push({me:1,t:q});if(r==null){if(engine){chat.push({t:'…'});render('talk');try{r=await aiChat(q)}catch{r='My brain hiccuped. Try again? 🐬'}chat.pop()}else r='I only know a few commands until my AI brain is set up (Dolphine AI tab). Try "help"! 🐬'}chat.push({t:r});chat=chat.slice(-40);render('talk');$('#chatf input').focus()}}
 
 /* ---------- settings ---------- */
 function vSet(){const P=LS.get('phr',{}),topic=LS.get('topic','');
@@ -273,7 +283,7 @@ function vSet(){const P=LS.get('phr',{}),topic=LS.get('topic','');
  <ol style="font-size:14px"><li>On your phone, install the free <b>ntfy</b> app (App Store / Google Play).</li><li>Tap <b>+</b> and subscribe to this topic name:<br><code style="font-size:16px;background:var(--foam);padding:4px 8px;border-radius:6px">${esc(topic)}</code></li><li>Tap <b>Send test</b> below.</li></ol>
  <p style="font-size:12px;color:var(--dim)">Alerts only contain your reminder text, never patient information. Keep this topic name private.</p>
  <div class="row"><button class="btn pri" id="test">Send test</button><button class="btn" id="newtopic">New topic name</button><label><input type="checkbox" id="push" ${LS.get('push',true)?'checked':''}> Phone alerts on</label></div>
- <div class="row" style="margin-top:8px"><button class="btn" id="perm">Allow Windows pop-ups</button></div></div></div>
+ <div class="row" style="margin-top:8px"><button class="btn" id="perm">Allow Windows pop-ups</button></div><h3>End-of-day notes check</h3><div class="row"><input type="time" id="nudge" value="${LS.get('nudgeAt','17:30')}"> <span style="font-size:13px;color:var(--dim)">Dolphine tells your phone how many notes are left (counts only).</span></div></div></div>
  <div><div class="card"><h2>✍️ My note style</h2><h3>Header line (optional)</h3><input id="hdr" style="width:100%" value="${esc(P.header||'')}" placeholder="e.g. ChiroFit Miami · Dr. Chirin Zeaiter, DC">
  <h3>Closing line (optional)</h3><input id="ftr" style="width:100%" value="${esc(P.footer||'')}" placeholder="e.g. Electronically signed by Dr. Chirin Zeaiter, DC">
  <p style="font-size:12px;color:var(--dim)">Tell Sarah how you like your notes worded and she can add your own phrases.</p><button class="btn pri" id="savephr">Save</button></div>
@@ -282,14 +292,138 @@ function bindSet(){
  $('#test').onclick=()=>notify('🐬 Hi Dr. Zeaiter! Dolphine is connected to your phone.');
  $('#newtopic').onclick=()=>{LS.set('topic',newTopic());render('set')};
  $('#push').onchange=e=>LS.set('push',e.target.checked);
+ $('#nudge').onchange=e=>LS.set('nudgeAt',e.target.value);
  $('#perm').onclick=async()=>{if('Notification' in window){const p=await Notification.requestPermission();say(p==='granted'?'Pop-ups allowed! 🐬':'Pop-ups are blocked in this browser.')}};
  $('#savephr').onclick=()=>{LS.set('phr',{header:$('#hdr').value,footer:$('#ftr').value});say('Saved your note style! 🐬')};
 }
 const newTopic=()=>'dolphine-'+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 if(!LS.get('topic',''))LS.set('topic',newTopic());
 
+/* ---------- quick start: templates + shorthand ---------- */
+let aiText='';
+const TPL={
+ 'Low back follow-up':{visit:'Follow-up visit',complaints:['Low back pain'],quality:['aching'],aggr:['prolonged sitting','bending'],rel:['heat','stretching'],palp:['tenderness','hypertonicity'],muscles:['lumbar paraspinals','quadratus lumborum'],rom:{Lumbar:'reduced with pain'},segs:['L4','L5','R SI'],dx:['M99.03','M99.05','M54.50'],cmt:['Lumbar','Pelvic'],therapy:['EMS (unattended)','Manual therapy / soft tissue'],therapyMin:{'EMS (unattended)':'10','Manual therapy / soft tissue':'8'},home:['ice 15-20 min as needed','prescribed home stretches'],freqPlan:'2x/week',weeks:'4'},
+ 'Neck + headache follow-up':{visit:'Follow-up visit',complaints:['Neck pain','Headaches'],quality:['tight','aching'],aggr:['computer work','looking down'],rel:['heat','stretching'],palp:['hypertonicity','trigger points'],muscles:['suboccipitals','upper trapezius','levator scapulae'],rom:{Cervical:'reduced'},segs:['C1','C2','C5','T1'],dx:['M99.01','M99.02','M54.2','G44.209'],cmt:['Cervical','Thoracic'],therapy:['EMS (unattended)'],therapyMin:{'EMS (unattended)':'10'},home:['postural correction at workstation','prescribed home stretches'],freqPlan:'2x/week',weeks:'4'},
+ 'New patient exam':{visit:'New patient exam',neuro:true,freqPlan:'3x/week',weeks:'4',reeval:'4 weeks'},
+ 'Maintenance visit':{visit:'Treatment visit',complaints:['Wellness / maintenance'],response:'condition stable',cmt:['Cervical','Thoracic','Lumbar'],freqPlan:'maintenance monthly'}
+};
+const FREE=['subj','obj','assess','plan','now','prev','pct','next'];
+const allTpl=()=>({...TPL,...LS.get('tpl',{})});
+function applyTemplate(name){const t=allTpl()[name];if(!t)return;N={...blank(),...JSON.parse(JSON.stringify(t))};aiText='';say(`"${name}" loaded. Change only what's different today. 🐬`)}
+function saveTemplate(){const name=prompt('Name this template (no patient details):');if(!name)return;const t=JSON.parse(JSON.stringify(N));FREE.forEach(k=>delete t[k]);const all=LS.get('tpl',{});all[name.slice(0,40)]=t;LS.set('tpl',all);say(`Saved "${name}" as a template. Free-text boxes and pain numbers were left out. 🐬`);render('note')}
+function delTemplates(){if(!Object.keys(LS.get('tpl',{})).length)return say('No custom templates to remove.');if(confirm('Remove all your custom templates?')){LS.set('tpl',{});render('note')}}
+function quickBar(){const mine=Object.keys(LS.get('tpl',{}));
+ return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">⚡ Quick start</h2><span style="font-size:12px;color:var(--dim)">Template, shorthand, or tap below</span></div>
+ <div class="chips" style="margin:8px 0">${Object.keys(allTpl()).map(n=>`<button class="chip" data-tpl="${esc(n)}">${mine.includes(n)?'⭐ ':''}${esc(n)}</button>`).join('')}<button class="chip" id="savetpl">＋ Save current as template</button>${mine.length?'<button class="chip" id="deltpl">Remove my templates</button>':''}</div>
+ <div class="row"><input id="short" style="flex:1;font-family:Consolas,monospace" placeholder="Shorthand, e.g.  fu lbp r ache 4/7 kemp r+ slr- L5 rsi ems10 mt8 ice 2x4w  (Enter)"><button class="btn" id="shortgo">Fill note</button></div>
+ <details style="font-size:12px;color:var(--dim);margin-top:6px"><summary>Shorthand cheat sheet</summary>
+ Visit: fu, tx, newpt, reex, flare · Complaints: neck, ubp, mbp, lbp, si, ha, shldr, hip, armrad, legrad, tight · Side: l, r, bil · Pain: 4/7 (today/last) · Better/worse: +40 or -20 (%)<br>
+ Quality: sharp dull ache burn tight stiff numb ting · Tests: kemp, slr, yeo, faber, ely, gaen, dist, spur, jack, sd, adson + side + (+ or -), e.g. kempr+ slr- · restneg = all others negative<br>
+ Segments: c1-c7, t1-t12, l1-l5, sac, lsi, rsi · Technique: div, gon, tho, act, fd · Therapy+minutes: ems10 trac10 ex10 nmr10 mt8 us8 hc kt nutr · Home: ice heat stretch core posture · Plan: 2x4w, reeval4w, neuro</details></div>`}
+function parseShort(raw){
+ const s=raw.toLowerCase().replace(/,/g,' ').split(/\s+/).filter(Boolean);if(!s.length)return;
+ const map={visit:{fu:'Follow-up visit',tx:'Treatment visit',newpt:'New patient exam',reex:'Re-examination',flare:'Acute flare-up'},
+  comp:{neck:'Neck pain',ubp:'Upper back pain',mbp:'Mid back pain',lbp:'Low back pain',si:'SI joint pain',ha:'Headaches',shldr:'Shoulder pain',hip:'Hip pain',armrad:'Radiating arm symptoms',legrad:'Radiating leg symptoms',tight:'Muscle tightness',maint:'Wellness / maintenance'},
+  side:{l:'Left',r:'Right',bil:'Bilateral'},qual:{sharp:'sharp',dull:'dull',ache:'aching',burn:'burning',tight2:'tight',stiff:'stiff',numb:'numbness',ting:'tingling'},
+  test:{kemp:"Kemp's",slr:'Straight leg raise (SLR)',yeo:"Yeoman's",faber:"Patrick's / FABER",ely:"Ely's",gaen:"Gaenslen's",dist:'Cervical distraction',spur:"Foraminal compression (Spurling's)",jack:"Jackson's compression",sd:'Shoulder depression',adson:"Adson's"},
+  tech:{div:'Diversified',gon:'Gonstead',tho:'Thompson drop table',act:'Activator',fd:'Flexion-distraction'},
+  ther:{ems:'EMS (unattended)',trac:'Mechanical traction',ex:'Therapeutic exercise',nmr:'Neuromuscular re-education',mt:'Manual therapy / soft tissue',us:'Ultrasound',hc:'Hot/cold pack',kt:'Kinesio taping',nutr:'Nutritional counseling'},
+  home:{ice:'ice 15-20 min as needed',heat:'heat 15-20 min as needed',stretch:'prescribed home stretches',core:'core strengthening exercises',posture:'postural correction at workstation'}};
+ const add=(k,v)=>ON(N[k],v)||N[k].push(v);let m,used=0,lastComp=false;
+ for(const w of s){used++;
+  if(map.visit[w]){N.visit=map.visit[w];continue}
+  if(map.comp[w]){add('complaints',map.comp[w]);autoSuggest(map.comp[w]);lastComp=true;continue}
+  if(map.side[w]&&lastComp){add('side',map.side[w]);continue}
+  if(map.qual[w]||w==='tight'&&N.complaints.length){add('quality',map.qual[w]||'tight');continue}
+  if((m=w.match(/^(\d{1,2})\/(\d{1,2})$/))){N.now=m[1];N.prev=m[2];continue}
+  if((m=w.match(/^([+-])(\d{1,3})%?$/))){N.progress=m[1]==='+'?'Improved':'Worse';N.pct=m[2];continue}
+  if(w==='restneg'){C.ortho.forEach(t=>{if(!N.ortho[t])N.ortho[t]='negative'});continue}
+  if((m=w.match(/^([a-z]+)([+-])$/))){let base=m[1],side='';if(!map.test[base]){if(base.endsWith('bil')&&map.test[base.slice(0,-3)]){side='bil';base=base.slice(0,-3)}else if(/[lr]$/.test(base)&&map.test[base.slice(0,-1)]){side=base.slice(-1);base=base.slice(0,-1)}}
+   if(map.test[base]){N.ortho[map.test[base]]=m[2]==='-'?'negative':side==='l'?'positive L':side==='r'?'positive R':'positive';continue}}
+  if((m=w.match(/^(c[1-7]|t(?:1[0-2]|[1-9])|l[1-5])$/))){const seg=m[1].toUpperCase();add('segs',seg);add('cmt',seg[0]==='C'?'Cervical':seg[0]==='T'?'Thoracic':'Lumbar');continue}
+  if(w==='sac'){add('segs','Sacrum');add('cmt','Sacral');continue}
+  if(w==='lsi'||w==='rsi'){add('segs',w==='lsi'?'L SI':'R SI');add('cmt','Pelvic');continue}
+  if(map.tech[w]){N.technique=map.tech[w];continue}
+  if((m=w.match(/^([a-z]+)(\d{1,2})?$/))&&map.ther[m[1]]){add('therapy',map.ther[m[1]]);if(m[2])N.therapyMin[map.ther[m[1]]]=m[2];continue}
+  if(map.home[w]){add('home',map.home[w]);continue}
+  if((m=w.match(/^(\d)x(\d{1,2})w$/))){N.freqPlan=`${m[1]}x/week`;N.weeks=m[2];continue}
+  if((m=w.match(/^reeval(\d{1,2})w$/))){N.reeval=`${m[1]} weeks`;continue}
+  if(w==='neuro'){N.neuro=true;continue}
+  used--;lastComp=false;
+ }
+ say(used===s.length?'Got all of it! Check the preview. 🐬':`Filled what I understood. ${s.length-used} word(s) I didn't recognize. Tap them in below. 🐬`);
+}
+function autoFill(){
+ const now=parseFloat(N.now),prev=parseFloat(N.prev);
+ if(!isNaN(now)&&!isNaN(prev)&&prev>0&&N.visit!=='New patient exam'){
+  if(!N.progress||N._autoP){N._autoP=true;N.progress=now<prev?'Improved':now>prev?'Worse':'Unchanged';N.pct=now===prev?'':String(Math.round(Math.abs(prev-now)/prev*100))}
+  if(!N.response||N._autoR){N._autoR=true;N.response=now<prev?'responding well to care':now>prev?'not responding as expected':'condition stable'}
+ }
+ if(N.visit==='New patient exam'&&!N.progress)N.progress='Initial visit';
+}
+
+/* ---------- end-of-day nudge (counts only) ---------- */
+setInterval(()=>{const d=new Date(),hm=`${pad(d.getHours())}:${pad(d.getMinutes())}`;if(hm!==LS.get('nudgeAt','17:30'))return;
+ const k='nudge-'+today();if(fired.has(k))return;fired.add(k);LS.set('fired',[...fired].slice(-200));
+ const g=LS.get('goal',0),day=LS.get('day',{date:today(),notes:0}),n=day.date===today()?day.notes:0;
+ if(g&&n<g)notify(`🐬 ${g-n} note${g-n>1?'s':''} left before you head out! You've done ${n} today.`);else if(g)notify('🐬 All notes done today. Great swim, Dr. Zeaiter! 🎉')},20000);
+
+/* ---------- Dolphine AI: runs entirely in this browser (WebGPU), no data leaves the PC ---------- */
+const MODELS={small:{id:'Llama-3.2-1B-Instruct-q4f16_1-MLC',label:'Fast',size:'about 0.9 GB'},better:{id:'Llama-3.2-3B-Instruct-q4f16_1-MLC',label:'Better writing',size:'about 2 GB'}};
+let engine=null,loading=null,aiState='';
+const SYS=`You are Dolphine, the documentation assistant for Dr. Chirin Zeaiter, DC, at ChiroFit Miami, a chiropractic clinic.
+Rewrite the draft and shorthand into one clear, professional SOAP note with exactly these headings: "S: SUBJECTIVE", "O: OBJECTIVE", "A: ASSESSMENT", "P: PLAN".
+Rules:
+- Use ONLY facts that are given. Never invent findings, measurements, tests, diagnoses, codes, dates or names.
+- Keep every ICD-10 and CPT code exactly as written.
+- If information is missing, leave it out. Do not add placeholders.
+- Clinical third person ("Patient reports..."), concise, no filler, no commentary.
+- Output only the note.`;
+async function loadAI(onp){
+ if(engine)return engine;if(loading)return loading;
+ if(!('gpu' in navigator))throw new Error('This browser or computer has no WebGPU, which the AI needs. Use the latest Microsoft Edge or Chrome on Windows 10/11.');
+ loading=(async()=>{const m=await import('./webllm.js');const key=LS.get('model','small');
+  engine=await m.CreateMLCEngine(MODELS[key].id,{initProgressCallback:p=>{aiState=p.text||'';onp&&onp(p)}});LS.set('aiReady',key);aiState='ready';return engine})();
+ try{return await loading}catch(e){loading=null;throw e}
+}
+function codesIn(t){return (t.match(/\b(?:[A-Z]\d{2}(?:\.[0-9A-Z]{1,4})?|\d{5})\b/g)||[])}
+async function aiRewrite(draft,rough){
+ const e=await loadAI(p=>{const el=$('#aist');if(el)el.textContent=p.text});
+ const style={concise:'Use short bullet points under each heading.',standard:'Use short paragraphs under each heading.',detailed:'Use complete, thorough sentences under each heading.'}[LS.get('style','standard')];
+ const r=await e.chat.completions.create({messages:[{role:'system',content:SYS+'\n'+style},{role:'user',content:`DRAFT NOTE:\n${draft}\n\nDOCTOR'S EXTRA SHORTHAND:\n${rough||'(none)'}`}],temperature:0.2,max_tokens:1000});
+ let out=(r.choices[0].message.content||'').trim();
+ const lost=[...new Set(codesIn(draft))].filter(c=>!out.includes(c));
+ return {out,lost};
+}
+async function polishNote(){
+ const st=$('#aist');st.textContent='Waking up Dolphine\'s brain…';$('#polish').disabled=true;
+ try{const {out,lost}=await aiRewrite(noteText(),'');aiText=out+(lost.length?`\n\n[Dolphine check: please re-add these codes: ${lost.join(', ')}]`:'');refreshOut();st.textContent=lost.length?'⚠️ Review the codes before copying.':'Polished! You can edit the preview directly before copying.';say('Polished it up! Give it a quick read before you copy. 🐬')}
+ catch(e){st.textContent=e.message;say('My AI brain isn\'t set up on this computer yet. See the Dolphine AI tab. 🐬','busy')}
+ finally{const b=$('#polish');if(b)b.disabled=false}
+}
+async function aiChat(q){const e=await loadAI();const r=await e.chat.completions.create({messages:[{role:'system',content:'You are Dolphine, a cheerful dolphin assistant for Dr. Chirin Zeaiter at ChiroFit Miami (chiropractic). Help with clinic tasks, wording, scheduling and quick questions in 1-3 short sentences, with an occasional 🐬. Do not give diagnoses or medical decisions; defer clinical judgment to Dr. Zeaiter. Never ask for patient names or identifiers.'},{role:'user',content:q}],temperature:0.5,max_tokens:200});return (r.choices[0].message.content||'').trim()}
+function vAI(){const key=LS.get('model','small'),ready=engine?'✅ Ready on this computer':LS.get('aiReady','')?'Downloaded before. Click Start to wake her up.':'Not set up yet';
+ return `<div class="grid2"><div><div class="card"><h2>🧠 Dolphine's AI brain</h2>
+ <p>Dolphine's AI runs <b>entirely inside this browser on this computer</b>. Notes you give her are never sent to any company or server, and nothing is saved. The only download is the AI model itself, once.</p>
+ <h3>Choose a size</h3><div class="row">${Object.entries(MODELS).map(([k,m])=>`<label class="chip ${key===k?'on':''}"><input type="radio" name="mdl" value="${k}" ${key===k?'checked':''} style="display:none">${m.label} · ${m.size}</label>`).join('')}</div>
+ <p style="font-size:13px;color:var(--dim)">Fast works on most PCs. Better writing needs a newer PC (8 GB+ memory, recent graphics).</p>
+ <div class="row"><button class="btn pri big" id="aistart">${engine?'Ready':'Start / download'}</button><span id="aiprog" style="font-size:13px">${esc(aiState&&aiState!=='ready'?aiState:ready)}</span></div></div>
+ <div class="card"><h2>Rough notes → polished note</h2><p style="font-size:13px;color:var(--dim)">Type or paste quick notes (no names or birth dates). Dolphine turns them into a SOAP note. Nothing is stored.</p>
+ <textarea id="rough" style="min-height:120px" placeholder="fu visit. LBP R side, achy, 4/10 down from 7. worse sitting. Kemp's + R, SLR neg. L5 + R SI fixation. adjusted lumbar + pelvis diversified. EMS 10. ice + stretches. 2x/wk 3 more wks"></textarea>
+ <div class="row" style="margin-top:8px"><button class="btn pri" id="roughgo">✨ Write the note</button><button class="btn" id="roughclr">Clear</button><span id="roughst" style="font-size:12px;color:var(--dim)"></span></div></div></div>
+ <div><div class="card"><h2>Result</h2><div id="aiout" contenteditable="true" style="white-space:pre-wrap;font-family:Consolas,monospace;font-size:13px;background:#f6fafc;border:1px solid #d7e6ee;border-radius:10px;padding:12px;min-height:300px"></div>
+ <div class="row" style="margin-top:8px"><button class="btn pri big" id="aicopy">📋 Copy &amp; clear</button></div><p style="font-size:12px;color:var(--dim)">AI can make mistakes. Read every note before it goes in the chart.</p></div></div></div>`}
+function bindAI(){
+ $$('input[name=mdl]').forEach(r=>r.onchange=()=>{if(engine&&LS.get('model')!==r.value){engine=null;loading=null}LS.set('model',r.value);render('ai')});
+ $('#aistart').onclick=async()=>{const pr=$('#aiprog');try{await loadAI(p=>{if($('#aiprog'))$('#aiprog').textContent=p.text});render('ai');say('My AI brain is awake! 🐬✨')}catch(e){pr.textContent=e.message}};
+ $('#roughgo').onclick=async()=>{const t=$('#rough').value.trim(),st=$('#roughst');if(!t)return;if(phi(t)){st.textContent='⚠️ Please remove dates, phone numbers or IDs first.';return}
+  st.textContent='Writing…';try{const {out}=await aiRewrite('(no structured draft)',t);$('#aiout').textContent=out;st.textContent='Done. Edit it if needed, then copy.'}catch(e){st.textContent=e.message}};
+ $('#roughclr').onclick=()=>{$('#rough').value='';$('#aiout').textContent=''};
+ $('#aicopy').onclick=async()=>{const t=$('#aiout').innerText.trim();if(!t)return;try{await navigator.clipboard.writeText(t)}catch{}$('#aiout').textContent='';$('#rough').value='';const d=LS.get('day',{date:today(),notes:0});if(d.date!==today()){d.date=today();d.notes=0}d.notes++;LS.set('day',d);say(`Copied and erased! ${d.notes} note${d.notes>1?'s':''} today. 🐬💙`)};
+}
+
 /* ---------- router ---------- */
-const V={note:[vNote,bindNote],today:[vToday,bindToday],talk:[vTalk,bindTalk],set:[vSet,bindSet]};
+const V={note:[vNote,bindNote],today:[vToday,bindToday],ai:[vAI,bindAI],talk:[vTalk,bindTalk],set:[vSet,bindSet]};
 function render(name){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===name));$$('main>section').forEach(s=>s.hidden=s.id!=='v-'+name);const el=$('#v-'+name);el.innerHTML=V[name][0]();V[name][1]()}
 $$('nav button').forEach(b=>b.onclick=()=>render(b.dataset.v));
 const h=new Date().getHours();say(h<12?'Good morning, Dr. Zeaiter! Tap findings and I\'ll write the note. 🐬':h<17?'Good afternoon! Let\'s keep those notes swimming. 🐬':'Evening! Let\'s finish today\'s notes and head home. 🐬',h>=20?'sleep':'happy');
