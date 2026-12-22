@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dolphine · ChiroFit Miami</title>
+<meta name="theme-color" content="#0a3d62">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#eef7fb;--card:#fff;--ink:#0b2a3c;--dim:#5b7584;--sea:#0a6fa8;--sea2:#0a3d62;--foam:#d6eef8;--ok:#1f9d6b;--warn:#c77700;--r:14px}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:15px/1.45 "Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:10px 18px;background:linear-gradient(90deg,var(--sea2),var(--sea));color:#fff;position:sticky;top:0;z-index:5}
+#dol{width:64px;height:52px;flex:none}#dol svg{width:100%;height:100%}
+#bub{flex:1;background:#ffffff22;border-radius:12px;padding:8px 12px;min-height:38px}
+header small{opacity:.85}
+nav{display:flex;gap:4px;padding:8px 18px;background:#fff;border-bottom:1px solid #d7e6ee;position:sticky;top:72px;z-index:4}
+nav button{border:0;background:transparent;padding:8px 14px;border-radius:10px;font:inherit;color:var(--dim);cursor:pointer}
+nav button.on{background:var(--foam);color:var(--sea2);font-weight:700}
+main{max-width:1200px;margin:0 auto;padding:14px 18px 40px}
+.grid2{display:grid;grid-template-columns:1.15fr .85fr;gap:16px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:var(--r);padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 3px #0a3d6214}
+h2{margin:4px 0 10px;font-size:18px;color:var(--sea2)}h3{margin:12px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #bcd6e3;background:#f7fbfd;border-radius:99px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink)}
+.chip.on{background:var(--sea);border-color:var(--sea);color:#fff}
+.chip.pos{background:#b3261e;border-color:#b3261e;color:#fff}.chip.neg{background:var(--ok);border-color:var(--ok);color:#fff}
+input,select,textarea{font:inherit;border:1px solid #bcd6e3;border-radius:10px;padding:7px 10px;background:#fff;color:var(--ink)}
+textarea{width:100%;min-height:54px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--foam);color:var(--sea2)}
+.btn.pri{background:var(--sea);color:#fff}.btn.big{padding:12px 22px;font-size:16px}
+#out{white-space:pre-wrap;font-family:Consolas,"Cascadia Mono",monospace;font-size:13px;background:#f6fafc;border:1px solid #d7e6ee;border-radius:10px;padding:12px;min-height:300px;max-height:62vh;overflow:auto}
+.sticky{position:sticky;top:130px}
+.priv{background:#fff7e6;border:1px solid #ffd58a;color:#6b4a00;border-radius:10px;padding:8px 12px;font-size:13px}
+.warn{color:#b3261e;font-size:13px}
+.seg{display:inline-flex;border:1px solid #bcd6e3;border-radius:10px;overflow:hidden}.seg button{border:0;background:#fff;padding:6px 12px;font:inherit;cursor:pointer}.seg button.on{background:var(--sea);color:#fff}
+table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-bottom:1px solid #e3eef4}
+.log{max-height:300px;overflow:auto}.msg{margin:6px 0;padding:8px 12px;border-radius:12px;max-width:80%}.me{background:var(--foam);margin-left:auto}.her{background:#fff;border:1px solid #d7e6ee}
+.ortho td:first-child{width:52%}
+</style>
+</head>
+<body>
+<header><div id="dol"></div><div id="bub"></div><small>ChiroFit Miami<br>Dr. Zeaiter</small></header>
+<nav><button data-v="note" class="on">🩺 Note</button><button data-v="today">📅 Today</button><button data-v="talk">💬 Talk to Dolphine</button><button data-v="set">⚙️ Settings</button></nav>
+<main>
+<section id="v-note"></section>
+<section id="v-today" hidden></section>
+<section id="v-talk" hidden></section>
+<section id="v-set" hidden></section>
+</main>
+<script>
+'use strict';
+/* Dolphine: offline SOAP note builder for ChiroFit Miami. Patient information is never stored or sent anywhere. */
+const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('dolphine.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('dolphine.'+k,JSON.stringify(v))}catch{}}};
+const pad=n=>String(n).padStart(2,'0'), today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+
+/* ---------- Dolphine herself ---------- */
+const DOL=(mood='happy')=>`<svg viewBox="0 0 120 96"><path d="M14 60 Q30 22 72 24 Q100 26 110 46 Q100 44 92 50 Q96 64 80 70 Q56 80 34 70 Q22 78 8 86 Q14 74 14 60Z" fill="#5ab8e6"/><path d="M30 66 Q56 74 80 64 Q70 72 52 72 Q38 72 30 66Z" fill="#dff3fb"/><path d="M60 26 Q66 8 80 6 Q74 18 76 28Z" fill="#3b9fd1"/><path d="M50 62 Q56 74 46 80 Q46 70 40 66Z" fill="#3b9fd1"/>
+<circle cx="88" cy="42" r="${mood==='sleep'?0:4.2}" fill="#0b2a3c"/><circle cx="89.5" cy="40.5" r="1.4" fill="#fff"/>${mood==='sleep'?'<path d="M84 43 q4 3 8 0" stroke="#0b2a3c" stroke-width="2" fill="none"/>':''}
+<path d="M98 50 q6 ${mood==='busy'?0:4} 11 -1" stroke="#0b2a3c" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="82" cy="50" r="3" fill="#ff9ec3" opacity=".7"/>
+<path d="M66 20 q4 -4 9 -2 q-4 4 -9 2z M66 20 q-1 -6 -7 -6 q1 5 7 6z" fill="#ff7eb6"/></svg>`;
+function say(t,m='happy'){$('#dol').innerHTML=DOL(m);$('#bub').textContent=t}
+
+/* ---------- clinical vocabulary ---------- */
+const REGIONS=['Cervical','Thoracic','Lumbar','Sacral','Pelvic'];
+const C={
+ visit:['Follow-up visit','Treatment visit','New patient exam','Re-examination','Acute flare-up'],
+ complaint:['Neck pain','Upper back pain','Mid back pain','Low back pain','SI joint pain','Headaches','Shoulder pain','Hip pain','Radiating arm symptoms','Radiating leg symptoms','Muscle tightness','Wellness / maintenance'],
+ side:['Left','Right','Bilateral','Central'],
+ quality:['sharp','dull','aching','burning','stabbing','throbbing','tight','stiff','numbness','tingling'],
+ freq:['constant','frequent','intermittent','occasional'],
+ aggr:['prolonged sitting','standing','bending','lifting','walking','sleeping','computer work','driving','exercise','turning the head','looking down'],
+ rel:['rest','heat','ice','stretching','movement','adjustments','OTC medication','position change'],
+ progress:['Improved','Unchanged','Worse','Initial visit'],
+ func:['difficulty sleeping','difficulty sitting','difficulty standing','difficulty driving','difficulty working at a computer','limited exercise','difficulty with household tasks','difficulty lifting'],
+ posture:['forward head posture','rounded shoulders','high shoulder L','high shoulder R','high iliac crest L','high iliac crest R','increased lumbar lordosis','decreased cervical lordosis','antalgic lean'],
+ palp:['tenderness','hypertonicity','trigger points','spasm','edema','fixation'],
+ muscles:['cervical paraspinals','suboccipitals','upper trapezius','levator scapulae','rhomboids','thoracic paraspinals','lumbar paraspinals','quadratus lumborum','gluteus medius','piriformis','SCM','pectoralis minor'],
+ rom:{Cervical:['flexion','extension','L rotation','R rotation','L lateral flexion','R lateral flexion'],Thoracic:['rotation L','rotation R'],Lumbar:['flexion','extension','L lateral flexion','R lateral flexion']},
+ ortho:["Cervical distraction","Foraminal compression (Spurling's)","Jackson's compression","Shoulder depression","Kemp's","Straight leg raise (SLR)","Yeoman's","Patrick's / FABER","Ely's","Gaenslen's","Adson's"],
+ segs:['C0/Occ','C1','C2','C3','C4','C5','C6','C7','T1','T2','T3','T4','T5','T6','T7','T8','T9','T10','T11','T12','L1','L2','L3','L4','L5','Sacrum','L SI','R SI','Coccyx'],
+ dx:[['M99.01','Segmental and somatic dysfunction of cervical region'],['M99.02','Segmental and somatic dysfunction of thoracic region'],['M99.03','Segmental and somatic dysfunction of lumbar region'],['M99.04','Segmental and somatic dysfunction of sacral region'],['M99.05','Segmental and somatic dysfunction of pelvic region'],['M54.2','Cervicalgia'],['M54.6','Pain in thoracic spine'],['M54.50','Low back pain, unspecified'],['M54.31','Sciatica, right side'],['M54.32','Sciatica, left side'],['M62.830','Muscle spasm of back'],['G44.209','Tension-type headache, unspecified, not intractable'],['M53.3','Sacrococcygeal disorders, not elsewhere classified'],['M25.511','Pain in right shoulder'],['M25.512','Pain in left shoulder'],['M25.551','Pain in right hip'],['M25.552','Pain in left hip'],['S13.4XXA','Sprain of ligaments of cervical spine, initial encounter'],['S33.5XXA','Sprain of ligaments of lumbar spine, initial encounter']],
+ response:['responding well to care','responding as expected','slowly improving','plateaued','not responding as expected','condition stable'],
+ technique:['Diversified','Gonstead','Thompson drop table','Activator','Flexion-distraction','Palmer package','Instrument-assisted'],
+ extra:['Shoulder','Hip','Knee','Ankle','Wrist','Rib','TMJ'],
+ therapy:[['EMS (unattended)','97014'],['Mechanical traction','97012'],['Therapeutic exercise','97110'],['Neuromuscular re-education','97112'],['Manual therapy / soft tissue','97140'],['Ultrasound','97035'],['Hot/cold pack','97010'],['Kinesio taping',''],['Nutritional counseling','']],
+ home:['ice 15-20 min as needed','heat 15-20 min as needed','prescribed home stretches','core strengthening exercises','postural correction at workstation','stay active, avoid prolonged sitting','hydration','supplement recommendations reviewed','sleep positioning advice']
+};
+
+/* ---------- note state (memory only; never saved) ---------- */
+let N;
+function blank(){return {visit:'Follow-up visit',complaints:[],side:[],quality:[],freq:'',now:'',prev:'',aggr:[],rel:[],progress:'',pct:'',func:[],subj:'',
+ posture:[],palp:[],muscles:[],rom:{},ortho:{},segs:[],neuro:false,obj:'',
+ dx:[],response:'',assess:'',
+ cmt:[],technique:'Diversified',extra:[],therapy:[],therapyMin:{},home:[],freqPlan:'',weeks:'',reeval:'',next:'',plan:''}}
+N=blank();
+const ON=(arr,v)=>arr.includes(v), TOG=(arr,v)=>{const i=arr.indexOf(v);i<0?arr.push(v):arr.splice(i,1)};
+
+/* ---------- sentence builder ---------- */
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function noteText(){
+ const S=LS.get('style','standard'), P=LS.get('phr',{}), L=[];
+ const sub=[], obj=[], asn=[], pln=[];
+ if(N.complaints.length){
+  let s=`Patient presents for a ${N.visit.toLowerCase()} reporting ${list(N.complaints.map(c=>c.toLowerCase()))}`;
+  if(N.side.length) s+=` (${list(N.side.map(x=>x.toLowerCase()))})`;
+  if(N.quality.length) s+=`, described as ${list(N.quality)}`;
+  if(N.freq) s+=` and ${N.freq}`;
+  s+='.'; sub.push(s);
+ } else if(N.visit) sub.push(`Patient presents for a ${N.visit.toLowerCase()}.`);
+ if(N.now!=='') sub.push(`Pain is rated ${N.now}/10 today${N.prev!==''?` (previously ${N.prev}/10)`:''}.`);
+ if(N.aggr.length) sub.push(`Symptoms are aggravated by ${list(N.aggr)}${N.rel.length?` and relieved by ${list(N.rel)}`:''}.`); else if(N.rel.length) sub.push(`Symptoms are relieved by ${list(N.rel)}.`);
+ if(N.progress==='Improved') sub.push(`Patient reports improvement${N.pct?` of approximately ${N.pct}%`:''} since the last visit.`);
+ else if(N.progress==='Unchanged') sub.push('Patient reports no significant change since the last visit.');
+ else if(N.progress==='Worse') sub.push(`Patient reports worsening of symptoms since the last visit${N.pct?` (approximately ${N.pct}%)`:''}.`);
+ if(N.func.length) sub.push(`Functional limitations: ${list(N.func)}.`);
+ if(N.subj.trim()) sub.push(N.subj.trim());
+ if(N.posture.length) obj.push(`Postural analysis: ${list(N.posture)}.`);
+ if(N.palp.length&&N.muscles.length) obj.push(`Palpation revealed ${list(N.palp)} of the ${list(N.muscles)}.`);
+ else if(N.palp.length) obj.push(`Palpation revealed ${list(N.palp)}.`);
+ const romL=Object.entries(N.rom).filter(([,v])=>v&&v!=='WNL'?true:v==='WNL').map(([k,v])=>`${k} ${v==='WNL'?'within normal limits':v==='reduced'?'reduced':'reduced and painful'}`);
+ if(romL.length) obj.push(`Range of motion: ${romL.join('; ')}.`);
+ const orth=Object.entries(N.ortho).filter(([,v])=>v);
+ if(orth.length) obj.push(`Orthopedic testing: ${orth.map(([k,v])=>`${k} ${v}`).join('; ')}.`);
+ if(N.segs.length) obj.push(`Segmental dysfunction / subluxation noted at ${list(N.segs)}.`);
+ if(N.neuro) obj.push('Neurological screening: deep tendon reflexes, dermatomal sensation and myotomal strength within normal limits.');
+ if(N.obj.trim()) obj.push(N.obj.trim());
+ if(N.dx.length) asn.push('Diagnoses:\n'+N.dx.map(c=>{const d=C.dx.find(x=>x[0]===c);return `  - ${c}  ${d?d[1]:''}`}).join('\n'));
+ if(N.response) asn.push(`Patient is ${N.response}.`);
+ if(N.assess.trim()) asn.push(N.assess.trim());
+ if(N.cmt.length){const n=N.cmt.length, code=n<=2?'98940':n<=4?'98941':'98942'; pln.push(`Chiropractic manipulative treatment performed to ${n} spinal region${n>1?'s':''} (${list(N.cmt.map(r=>r.toLowerCase()))}) using ${N.technique} technique [CPT ${code}].`)}
+ if(N.extra.length) pln.push(`Extraspinal manipulation performed to the ${list(N.extra.map(x=>x.toLowerCase()))} [CPT 98943].`);
+ if(N.therapy.length) pln.push('Therapies: '+N.therapy.map(t=>{const c=C.therapy.find(x=>x[0]===t);const m=N.therapyMin[t];return `${t}${m?`, ${m} min`:''}${c&&c[1]?` [CPT ${c[1]}]`:''}`}).join('; ')+'.');
+ if(N.cmt.length||N.therapy.length) pln.push('Patient tolerated treatment well with no adverse reactions.');
+ if(N.home.length) pln.push(`Home care: ${list(N.home)}.`);
+ if(N.freqPlan) pln.push(`Treatment plan: ${N.freqPlan}${N.weeks?` for ${N.weeks} weeks`:''}.`);
+ if(N.reeval) pln.push(`Re-evaluate in ${N.reeval}.`);
+ if(N.next) pln.push(`Next visit: ${N.next}.`);
+ if(N.plan.trim()) pln.push(N.plan.trim());
+ const join=a=>S==='concise'?a.map(x=>'- '+x).join('\n'):a.join(S==='detailed'?'\n':' ');
+ const head=P.header||'';
+ if(head) L.push(head,'');
+ L.push('S: SUBJECTIVE',join(sub)||'-','','O: OBJECTIVE',join(obj)||'-','','A: ASSESSMENT',asn.join(S==='concise'?'\n':'\n')||'-','','P: PLAN',join(pln)||'-');
+ if(P.footer) L.push('',P.footer);
+ return L.join('\n');
+}
+
+/* ---------- views ---------- */
+const chips=(key,opts,{multi=true,cls=''}={})=>`<div class="chips">${opts.map(o=>{const v=Array.isArray(o)?o[0]:o;const on=multi?ON(N[key],v):N[key]===v;return `<button class="chip ${on?'on':''} ${cls}" data-k="${key}" data-v="${esc(v)}" data-m="${multi?1:0}">${esc(v)}</button>`}).join('')}</div>`;
+function vNote(){
+ const ortho=C.ortho.map(t=>`<tr><td>${esc(t)}</td><td><div class="chips">${['positive L','positive R','positive','negative'].map(v=>`<button class="chip ${N.ortho[t]===v?(v==='negative'?'neg':'pos'):''}" data-ortho="${esc(t)}" data-v="${v}">${v}</button>`).join('')}</div></td></tr>`).join('');
+ const rom=Object.keys(C.rom).map(r=>`<div class="row" style="margin:4px 0"><b style="width:80px">${r}</b>${['WNL','reduced','reduced with pain'].map(v=>`<button class="chip ${N.rom[r]===v?'on':''}" data-rom="${r}" data-v="${v}">${v}</button>`).join('')}</div>`).join('');
+ return `<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
+ <div class="grid2" style="margin-top:12px"><div>
+ <div class="card"><h2>S: Subjective</h2><h3>Visit</h3>${chips('visit',C.visit,{multi:false})}
+ <h3>Complaint</h3>${chips('complaints',C.complaint)}<h3>Side</h3>${chips('side',C.side)}<h3>Quality</h3>${chips('quality',C.quality)}<h3>Frequency</h3>${chips('freq',C.freq,{multi:false})}
+ <h3>Pain scale</h3><div class="row">Today <input type="number" min="0" max="10" data-f="now" value="${esc(N.now)}" style="width:70px"> /10 &nbsp; Last visit <input type="number" min="0" max="10" data-f="prev" value="${esc(N.prev)}" style="width:70px"> /10</div>
+ <h3>Worse with</h3>${chips('aggr',C.aggr)}<h3>Better with</h3>${chips('rel',C.rel)}
+ <h3>Progress</h3><div class="row">${chips('progress',C.progress,{multi:false})} <input type="number" data-f="pct" placeholder="%" value="${esc(N.pct)}" style="width:80px"></div>
+ <h3>Function</h3>${chips('func',C.func)}<h3>Anything else (no identifiers)</h3><textarea data-f="subj">${esc(N.subj)}</textarea></div>
+ <div class="card"><h2>O: Objective</h2><h3>Posture</h3>${chips('posture',C.posture)}<h3>Palpation</h3>${chips('palp',C.palp)}<h3>Muscles</h3>${chips('muscles',C.muscles)}
+ <h3>Range of motion</h3>${rom}<h3>Orthopedic tests</h3><table class="ortho">${ortho}</table>
+ <h3>Segmental dysfunction</h3>${chips('segs',C.segs)}
+ <h3>Neuro</h3><button class="chip ${N.neuro?'on':''}" data-neuro="1">Reflexes, sensation, strength WNL</button><h3>Anything else</h3><textarea data-f="obj">${esc(N.obj)}</textarea></div>
+ <div class="card"><h2>A: Assessment</h2><h3>Diagnoses (ICD-10)</h3><div class="chips">${C.dx.map(([c,d])=>`<button class="chip ${ON(N.dx,c)?'on':''}" data-k="dx" data-v="${c}" data-m="1" title="${esc(d)}">${c} · ${esc(d.replace('Segmental and somatic dysfunction of ','SD '))}</button>`).join('')}</div>
+ <h3>Response to care</h3>${chips('response',C.response,{multi:false})}<h3>Anything else</h3><textarea data-f="assess">${esc(N.assess)}</textarea></div>
+ <div class="card"><h2>P: Plan</h2><h3>Adjusted spinal regions (CMT)</h3>${chips('cmt',REGIONS)}<h3>Technique</h3>${chips('technique',C.technique,{multi:false})}
+ <h3>Extraspinal</h3>${chips('extra',C.extra)}<h3>Therapies</h3>${C.therapy.map(([t])=>`<div class="row" style="margin:3px 0"><button class="chip ${ON(N.therapy,t)?'on':''}" data-k="therapy" data-v="${esc(t)}" data-m="1">${esc(t)}</button>${ON(N.therapy,t)?`<input type="number" placeholder="min" data-min="${esc(t)}" value="${esc(N.therapyMin[t]||'')}" style="width:80px">`:''}</div>`).join('')}
+ <h3>Home care</h3>${chips('home',C.home)}
+ <h3>Plan</h3><div class="row"><select data-f="freqPlan"><option value="">frequency…</option>${['1x/week','2x/week','3x/week','as needed','maintenance every 2 weeks','maintenance monthly'].map(o=>`<option ${N.freqPlan===o?'selected':''}>${o}</option>`).join('')}</select> for <input type="number" data-f="weeks" value="${esc(N.weeks)}" style="width:70px"> weeks · re-eval in <input data-f="reeval" value="${esc(N.reeval)}" placeholder="4 weeks" style="width:110px"> · next <input data-f="next" value="${esc(N.next)}" placeholder="2 days" style="width:110px"></div>
+ <h3>Anything else</h3><textarea data-f="plan">${esc(N.plan)}</textarea></div>
+ </div><div><div class="card sticky"><div class="row" style="justify-content:space-between"><h2>Note preview</h2><div class="seg">${['concise','standard','detailed'].map(s=>`<button data-style="${s}" class="${LS.get('style','standard')===s?'on':''}">${s}</button>`).join('')}</div></div>
+ <div id="phiw" class="warn"></div><div id="out"></div>
+ <div class="row" style="margin-top:10px"><button class="btn pri big" id="copy">📋 Copy note &amp; clear</button><button class="btn" id="clr">Start over</button></div>
+ <p style="font-size:12px;color:var(--dim)">Codes are suggestions. Verify against documentation and payer rules before billing.</p></div></div></div>`;
+}
+function refreshOut(){const t=noteText();$('#out').textContent=t;
+ const raw=[N.subj,N.obj,N.assess,N.plan].join(' ');
+ const bad=/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{3}-\d{2}-\d{4}\b|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\bDOB\b|@[a-z0-9-]+\./i.test(raw);
+ $('#phiw').textContent=bad?'⚠️ That looks like a date, phone number, email or ID in a free-text box. Please remove patient identifiers.':''}
+function bindNote(){
+ const v=$('#v-note');
+ v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k){const k=b.dataset.k,val=b.dataset.v;if(b.dataset.m==='1')TOG(N[k],val);else N[k]=N[k]===val?'':val;
+   if(k==='complaints') autoSuggest(val);}
+  else if(b.dataset.ortho){N.ortho[b.dataset.ortho]=N.ortho[b.dataset.ortho]===b.dataset.v?'':b.dataset.v}
+  else if(b.dataset.rom){N.rom[b.dataset.rom]=N.rom[b.dataset.rom]===b.dataset.v?'':b.dataset.v}
+  else if(b.dataset.neuro){N.neuro=!N.neuro}
+  else if(b.dataset.style){LS.set('style',b.dataset.style)}
+  else if(b.id==='copy'){return copyNote()}
+  else if(b.id==='clr'){if(confirmClear())return;}
+  else return;
+  const y=scrollY;render('note');scrollTo(0,y)};
+ v.oninput=e=>{const f=e.target.dataset.f,m=e.target.dataset.min;if(f){N[f]=e.target.value;refreshOut()}if(m){N.therapyMin[m]=e.target.value;refreshOut()}};
+ v.onchange=v.oninput;
+ refreshOut();
+}
+function autoSuggest(c){
+ const map={'Neck pain':{m:['cervical paraspinals','upper trapezius','suboccipitals'],r:'Cervical'},'Headaches':{m:['suboccipitals','upper trapezius','SCM'],r:'Cervical'},'Low back pain':{m:['lumbar paraspinals','quadratus lumborum'],r:'Lumbar'},'Mid back pain':{m:['thoracic paraspinals','rhomboids'],r:'Thoracic'},'Upper back pain':{m:['rhomboids','upper trapezius','levator scapulae'],r:'Thoracic'},'SI joint pain':{m:['gluteus medius','piriformis'],r:'Pelvic'},'Radiating leg symptoms':{m:['piriformis','lumbar paraspinals'],r:'Lumbar'}};
+ const s=map[c];if(!s||!ON(N.complaints,c))return;
+ s.m.forEach(x=>ON(N.muscles,x)||N.muscles.push(x));if(!ON(N.cmt,s.r))N.cmt.push(s.r);
+}
+function confirmClear(){N=blank();say('Fresh note, ready when you are! 🐬');return false}
+async function copyNote(){
+ const t=noteText();
+ try{await navigator.clipboard.writeText(t)}catch{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+ const d=LS.get('day',{date:today(),notes:0});if(d.date!==today()){d.date=today();d.notes=0}d.notes++;LS.set('day',d);
+ N=blank();render('note');scrollTo(0,0);
+ say(`Copied! Paste it into the chart. That's ${d.notes} note${d.notes>1?'s':''} today. Erased from Dolphine. 🐬💙`);
+}
+
+/* ---------- today: schedule, reminders, ntfy ---------- */
+function vToday(){
+ const sch=LS.get('sched',[]), d=LS.get('day',{date:today(),notes:0}), n=d.date===today()?d.notes:0, goal=LS.get('goal',0);
+ return `<div class="grid2"><div><div class="card"><h2>Today's reminders</h2><p style="color:var(--dim);font-size:13px">Use general labels only, like "Finish morning notes" or "Call supplier". No patient names.</p>
+ <table>${sch.sort((a,b)=>a.t.localeCompare(b.t)).map((r,i)=>`<tr><td style="width:70px"><b>${esc(r.t)}</b></td><td>${esc(r.l)}</td><td style="width:90px;color:var(--dim)">${r.daily?'every day':'today'}</td><td style="width:40px"><button class="btn" data-del="${i}">✕</button></td></tr>`).join('')||'<tr><td>No reminders yet.</td></tr>'}</table>
+ <form id="addr" class="row" style="margin-top:10px"><input type="time" name="t" required><input name="l" placeholder="Reminder" required style="flex:1"><label><input type="checkbox" name="daily"> every day</label><button class="btn pri">Add</button></form>
+ <div class="row" style="margin-top:8px"><button class="btn" data-preset="1">+ Clinic day presets</button></div></div></div>
+ <div><div class="card"><h2>Notes today</h2><div style="font-size:42px;font-weight:800;color:var(--sea)">${n}${goal?` / ${goal}`:''}</div><div class="row">Visits expected today <input type="number" id="goal" value="${goal||''}" style="width:80px"></div>
+ <p style="color:var(--dim);font-size:13px">Dolphine only counts copied notes. It never keeps the notes themselves.</p></div>
+ <div class="card"><h2>Quick timer</h2><div class="row">${[5,10,15,20].map(m=>`<button class="btn" data-timer="${m}">${m} min</button>`).join('')}</div><div id="tleft" style="margin-top:8px;color:var(--dim)"></div></div></div></div>`;
+}
+function bindToday(){
+ const v=$('#v-today');
+ $('#addr').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const l=String(f.get('l'));if(phi(l))return say('Please keep reminders general, no patient names or details. 🐬','busy');const s=LS.get('sched',[]);s.push({t:f.get('t'),l,daily:!!f.get('daily'),day:today()});LS.set('sched',s);render('today')};
+ v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.del!=null){const s=LS.get('sched',[]).sort((a,b)=>a.t.localeCompare(b.t));s.splice(+b.dataset.del,1);LS.set('sched',s);render('today')}
+  if(b.dataset.preset){const s=LS.get('sched',[]);[['08:00','Clinic opens: review today\'s schedule'],['12:30','Lunch + catch up on morning notes'],['17:30','Finish all notes before leaving'],['18:00','Close out the day']].forEach(([t,l])=>s.push({t,l,daily:true}));LS.set('sched',s);render('today')}
+  if(b.dataset.timer){startTimer(+b.dataset.timer)}};
+ $('#goal').onchange=e=>{LS.set('goal',+e.target.value||0);render('today')};
+}
+let tmr=null;function startTimer(m){clearInterval(tmr);const end=Date.now()+m*60000;say(`${m}-minute timer started. I'll splash you when it's done! 🐬`);tmr=setInterval(()=>{const l=end-Date.now();const el=$('#tleft');if(el)el.textContent=l>0?`${Math.floor(l/60000)}:${pad(Math.floor(l/1000)%60)} left`:'';if(l<=0){clearInterval(tmr);notify(`⏰ Your ${m}-minute timer is done!`)}},1000)}
+const phi=s=>/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{3}-\d{2}-\d{4}\b|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|\bDOB\b/i.test(s);
+async function notify(text){
+ say(text,'busy');
+ try{if('Notification' in window&&Notification.permission==='granted')new Notification('🐬 Dolphine',{body:text,icon:'icon-192.png'})}catch{}
+ const topic=LS.get('topic','');if(topic&&LS.get('push',true)){try{await fetch('https://ntfy.sh/'+encodeURIComponent(topic),{method:'POST',body:text,headers:{Title:'Dolphine 🐬',Tags:'dolphin'}})}catch{}}
+}
+const fired=new Set(LS.get('fired',[]));
+setInterval(()=>{const d=new Date(),hm=`${pad(d.getHours())}:${pad(d.getMinutes())}`,k=today()+' ';
+ LS.get('sched',[]).forEach(r=>{if(!r.daily&&r.day&&r.day!==today())return;const id=k+r.t+r.l;if(r.t===hm&&!fired.has(id)){fired.add(id);LS.set('fired',[...fired].slice(-200));notify(cute(r.l))}})},15000);
+const CUTE=['🐬 Splash! Time for:','🐬 Friendly fin-tap:','🐬 Eee-eee! Reminder:','🐬 Swimming by to remind you:'];
+const cute=l=>`${CUTE[Math.floor(Math.random()*CUTE.length)]} ${l}`;
+
+/* ---------- talk ---------- */
+let chat=[];
+function vTalk(){return `<div class="card"><h2>Talk to Dolphine</h2><p style="color:var(--dim);font-size:13px">Try: "new note", "timer 10", "remind me at 3:30 to order supplies", "notes today", "break", "help". Dolphine runs on this computer and never sends what you type anywhere.</p>
+ <div class="log">${chat.map(m=>`<div class="msg ${m.me?'me':'her'}">${esc(m.t)}</div>`).join('')}</div>
+ <form id="chatf" class="row" style="margin-top:8px"><input name="q" style="flex:1" placeholder="Ask Dolphine…" autocomplete="off"><button class="btn pri">Send</button></form></div>`}
+function reply(q){
+ const s=q.toLowerCase().trim();let m;
+ if(phi(q))return 'Let\'s keep patient details out of here. I don\'t save anything, but it\'s safest. 🐬';
+ if(/^(hi|hello|hey|good (morning|afternoon))/.test(s))return `Hi Dr. Zeaiter! ${new Date().getHours()<12?'Ready for a great clinic morning?':'How\'s the day swimming along?'} 🐬`;
+ if(/new note|start (a )?note|write (a )?note/.test(s)){setTimeout(()=>{N=blank();render('note')},300);return 'Opening a fresh SOAP note. Tap the findings and I\'ll write it up. 🩺'}
+ if((m=s.match(/timer (\d+)/))){startTimer(+m[1]);return `Timer set for ${m[1]} minutes. ⏱️`}
+ if((m=s.match(/remind me at (\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:to )?(.+)/))){let h=+m[1];const mi=m[2]||'00',ap=m[3];if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;if(!ap&&h<7)h+=12;const t=`${pad(h)}:${mi}`;const sc=LS.get('sched',[]);sc.push({t,l:m[4],daily:false,day:today()});LS.set('sched',sc);return `Got it! I'll remind you at ${t} to ${m[4]}. 🐬`}
+ if(/notes? (today|done|count)|how many notes/.test(s)){const d=LS.get('day',{date:today(),notes:0});const n=d.date===today()?d.notes:0;const g=LS.get('goal',0);return `${n} note${n===1?'':'s'} copied today${g?` out of ${g} expected visits${n<g?`. ${g-n} to go, you've got this!`:'. All caught up! 🎉'}`:'.'}`}
+ if(/break|tired|stress/.test(s))return 'Take 5: shoulders down, three slow breaths, sip some water. I\'ll hold down the tank. 💙';
+ if(/code|cpt|icd/.test(s))return 'CMT codes: 98940 (1-2 regions), 98941 (3-4), 98942 (5), 98943 (extraspinal). In the Note tab I pick these automatically from the regions you tap. Always verify before billing.';
+ if(/help|what can you do/.test(s))return 'I can: build SOAP notes from taps (Note tab), keep reminders and send them to your phone, run timers, count today\'s notes, and cheer you on. Everything stays on this computer. 🐬';
+ if(/thank/.test(s))return 'Anytime! Eee-eee! 🐬💙';
+ return 'I\'m a simple dolphin and I work offline, so I only understand a few things. Try "help" to see what I can do! 🐬';
+}
+function bindTalk(){$('#chatf').onsubmit=e=>{e.preventDefault();const q=new FormData(e.target).get('q').trim();if(!q)return;chat.push({me:1,t:q},{t:reply(q)});chat=chat.slice(-40);render('talk');$('#chatf input').focus()}}
+
+/* ---------- settings ---------- */
+function vSet(){const P=LS.get('phr',{}),topic=LS.get('topic','');
+ return `<div class="grid2"><div><div class="card"><h2>📱 Phone alerts (ntfy)</h2>
+ <ol style="font-size:14px"><li>On your phone, install the free <b>ntfy</b> app (App Store / Google Play).</li><li>Tap <b>+</b> and subscribe to this topic name:<br><code style="font-size:16px;background:var(--foam);padding:4px 8px;border-radius:6px">${esc(topic)}</code></li><li>Tap <b>Send test</b> below.</li></ol>
+ <p style="font-size:12px;color:var(--dim)">Alerts only contain your reminder text, never patient information. Keep this topic name private.</p>
+ <div class="row"><button class="btn pri" id="test">Send test</button><button class="btn" id="newtopic">New topic name</button><label><input type="checkbox" id="push" ${LS.get('push',true)?'checked':''}> Phone alerts on</label></div>
+ <div class="row" style="margin-top:8px"><button class="btn" id="perm">Allow Windows pop-ups</button></div></div></div>
+ <div><div class="card"><h2>✍️ My note style</h2><h3>Header line (optional)</h3><input id="hdr" style="width:100%" value="${esc(P.header||'')}" placeholder="e.g. ChiroFit Miami · Dr. Chirin Zeaiter, DC">
+ <h3>Closing line (optional)</h3><input id="ftr" style="width:100%" value="${esc(P.footer||'')}" placeholder="e.g. Electronically signed by Dr. Chirin Zeaiter, DC">
+ <p style="font-size:12px;color:var(--dim)">Tell Sarah how you like your notes worded and she can add your own phrases.</p><button class="btn pri" id="savephr">Save</button></div>
+ <div class="card"><h2>🔒 Privacy</h2><p style="font-size:14px">Dolphine runs entirely on this computer. Notes live only on screen and are erased when copied or when you click "Start over". Only your settings, reminders and today's note count are saved, and only on this PC.</p></div></div></div>`}
+function bindSet(){
+ $('#test').onclick=()=>notify('🐬 Hi Dr. Zeaiter! Dolphine is connected to your phone.');
+ $('#newtopic').onclick=()=>{LS.set('topic',newTopic());render('set')};
+ $('#push').onchange=e=>LS.set('push',e.target.checked);
+ $('#perm').onclick=async()=>{if('Notification' in window){const p=await Notification.requestPermission();say(p==='granted'?'Pop-ups allowed! 🐬':'Pop-ups are blocked in this browser.')}};
+ $('#savephr').onclick=()=>{LS.set('phr',{header:$('#hdr').value,footer:$('#ftr').value});say('Saved your note style! 🐬')};
+}
+const newTopic=()=>'dolphine-'+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
+if(!LS.get('topic',''))LS.set('topic',newTopic());
+
+/* ---------- router ---------- */
+const V={note:[vNote,bindNote],today:[vToday,bindToday],talk:[vTalk,bindTalk],set:[vSet,bindSet]};
+function render(name){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===name));$$('main>section').forEach(s=>s.hidden=s.id!=='v-'+name);const el=$('#v-'+name);el.innerHTML=V[name][0]();V[name][1]()}
+$$('nav button').forEach(b=>b.onclick=()=>render(b.dataset.v));
+const h=new Date().getHours();say(h<12?'Good morning, Dr. Zeaiter! Tap findings and I\'ll write the note. 🐬':h<17?'Good afternoon! Let\'s keep those notes swimming. 🐬':'Evening! Let\'s finish today\'s notes and head home. 🐬',h>=20?'sleep':'happy');
+render('note');
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
