@@ -41,6 +41,8 @@ table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-bottom:1px s
 .ortho td:first-child{width:52%}
 .jane{margin-top:10px;padding:10px;border-radius:12px;background:var(--foam)}
 #intk summary{cursor:pointer;list-style:none}
+.btn.rec{background:#e5484d;color:#fff;animation:pulse 1.2s infinite}@keyframes pulse{50%{box-shadow:0 0 0 8px #e5484d33}}
+.voice{border:2px solid var(--foam)}
 </style>
 </head>
 <body>
@@ -156,7 +158,7 @@ const chips=(key,opts,{multi=true,cls=''}={})=>`<div class="chips">${opts.map(o=
 function vNote(){
  const ortho=C.ortho.map(t=>`<tr><td>${esc(t)}</td><td><div class="chips">${['positive L','positive R','positive','negative'].map(v=>`<button class="chip ${N.ortho[t]===v?(v==='negative'?'neg':'pos'):''}" data-ortho="${esc(t)}" data-v="${v}">${v}</button>`).join('')}</div></td></tr>`).join('');
  const rom=Object.keys(C.rom).map(r=>`<div class="row" style="margin:4px 0"><b style="width:80px">${r}</b>${['WNL','reduced','reduced with pain'].map(v=>`<button class="chip ${N.rom[r]===v?'on':''}" data-rom="${r}" data-v="${v}">${v}</button>`).join('')}</div>`).join('');
- return `${quickBar()}${intakeCard()}<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
+ return `${quickBar()}${voiceCard()}${intakeCard()}<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
  <div class="grid2" style="margin-top:12px"><div>
  <div class="card"><h2>S: Subjective</h2><h3>Visit</h3>${chips('visit',C.visit,{multi:false})}
  <h3>Complaint</h3>${chips('complaints',C.complaint)}<h3>Side</h3>${chips('side',C.side)}<h3>Quality</h3>${chips('quality',C.quality)}<h3>Frequency</h3>${chips('freq',C.freq,{multi:false})}
@@ -187,7 +189,7 @@ function refreshOut(){autoFill();const t=aiText||noteText();$('#out').textConten
 function bindNote(){
  const v=$('#v-note');
  v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(!['polish','copy','jdone'].includes(b.id)&&!b.dataset.jsec)aiText='';
+  if(!['polish','copy','jdone','vrec','vclr','vai'].includes(b.id)&&!b.dataset.jsec)aiText='';
   if(b.dataset.k){const k=b.dataset.k,val=b.dataset.v;if(b.dataset.m==='1')TOG(N[k],val);else N[k]=N[k]===val?'':val;
    if(k==='complaints') autoSuggest(val);}
   else if(b.dataset.ortho){N.ortho[b.dataset.ortho]=N.ortho[b.dataset.ortho]===b.dataset.v?'':b.dataset.v}
@@ -203,11 +205,15 @@ function bindNote(){
   else if(b.dataset.jsec){return copySec(b.dataset.jsec,b)}
   else if(b.id==='jdone'){return copyNote(true)}
   else if(b.id==='intakego'){return intakeFill()}
+  else if(b.id==='vrec'){return recToggle()}
+  else if(b.id==='vai'){return dictWrite()}
+  else if(b.id==='vclr'){dictTxt='';say('Erased. 🐬')}
+  else if(b.id==='vfill'){const t=($('#vtxt')||{}).value||dictTxt;const g=dictFill(t);dictTxt='';aiText='';say(g.length?`Filled ${g.length} thing${g.length>1?'s':''} from what you said. Check the chips, then copy. What I heard is erased. 🐬`:'I couldn\'t match anything I was sure of. Try ✨ Write it in my words, or tap it in. 🐬')}
   else if(b.id==='copy'){return copyNote()}
   else if(b.id==='clr'){if(confirmClear())return;}
   else return;
   const y=scrollY;render('note');scrollTo(0,y)};
- v.oninput=e=>{if(e.target.id==='out'||e.target.id==='short')return;const f=e.target.dataset.f,m=e.target.dataset.min;if(f){N[f]=e.target.value;aiText='';refreshOut()}if(m){N.therapyMin[m]=e.target.value;refreshOut()}};
+ v.oninput=e=>{if(e.target.id==='vtxt'){dictTxt=e.target.value;return}if(e.target.id==='out'||e.target.id==='short'||e.target.id==='intake')return;const f=e.target.dataset.f,m=e.target.dataset.min;if(f){N[f]=e.target.value;aiText='';refreshOut()}if(m){N.therapyMin[m]=e.target.value;refreshOut()}};
  v.onchange=v.oninput;
  $('#short').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();parseShort(e.target.value);aiText='';const y=scrollY;render('note');scrollTo(0,y)}};
  refreshOut();
@@ -259,6 +265,97 @@ function intakeFill(){const raw=($('#intake')||{}).value||'';if(!raw.trim())retu
  const add=[hist.length?'History per intake: '+hist.join('; ')+'.':'',goals.length?'Patient goals: '+goals.join('; ')+'.':''].filter(Boolean).join(' ');if(add){N.subj=(N.subj?N.subj+' ':'')+add;got.push('history')}
  $('#intake').value='';LS.set('intkOpen',false);aiText='';const y=scrollY;render('note');scrollTo(0,y);
  say(got.length?`Filled ${got.length} thing${got.length>1?'s':''} from the intake${dropped?` and dropped ${dropped} identifier line${dropped>1?'s':''}`:''}. Check every chip before you copy. The paste is erased. 🐬`:'I could not find symptoms I was sure about, so I filled nothing. Tap them in by hand. 🐬')}
+
+
+/* ---------- voice: on-device dictation (audio never leaves this computer) ---------- */
+let rec=null,recChunks=[],recT0=0,recTimer=null,stt=null,sttLoading=null,dictTxt='',vbusy='';
+const STTM={base:{id:'onnx-community/whisper-base.en',label:'Standard (about 150 MB, faster)'},small:{id:'onnx-community/whisper-small.en',label:'Most accurate (about 500 MB, slower)'}};
+function voiceCard(){const on=!!rec;return `<div class="card voice"><div class="row" style="justify-content:space-between"><h2 style="margin:0">🎙️ Talk the note</h2><span style="font-size:12px;color:var(--dim)">Hotkey: F9 to start and stop</span></div>
+ <p style="font-size:13px;color:var(--dim);margin:6px 0 10px">Say it like you would to a scribe. Dolphine hears it on this computer only. The recording is never saved or sent, and it is deleted as soon as it is turned into text.</p>
+ <div class="row"><button class="btn ${on?'rec':'pri'} big" id="vrec">${on?'⏹ Stop':'🎙️ Start talking'}</button><span id="vtime" style="font-variant-numeric:tabular-nums;color:var(--dim)">${on?'0:00':''}</span><span id="vst" style="font-size:13px;color:var(--dim)">${esc(vbusy)}</span></div>
+ ${dictTxt?`<h3>What I heard <span style="font-weight:400;text-transform:none;letter-spacing:0">(fix any word before filling)</span></h3><textarea id="vtxt" rows="4" style="width:100%">${esc(dictTxt)}</textarea>
+ <div class="row" style="margin-top:8px"><button class="btn pri" id="vfill">Fill note from what I said</button><button class="btn" id="vai" title="Uses the AI that runs on this computer">✨ Write it in my words</button><button class="btn" id="vclr">Erase</button></div>`:''}
+ <details style="font-size:12px;color:var(--dim);margin-top:8px"><summary>What to say</summary>"Follow-up, low back pain on the right, aching, pain 4 out of 10, was 7 last visit, about 40 percent better. Worse with sitting, better with heat. Palpation tender and hypertonic lumbar paraspinals and QL. Lumbar range of motion reduced with pain. Kemp's positive right, straight leg raise negative, all other tests negative. Subluxations L5 and right SI. Responding well. Adjusted lumbar and pelvis, diversified. EMS 10 minutes, soft tissue 8 minutes. Ice at home. Twice a week for 4 weeks, re-evaluate in 4 weeks."</details></div>`}
+async function loadSTT(onp){if(stt)return stt;if(sttLoading)return sttLoading;
+ sttLoading=(async()=>{const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js');T.env.allowLocalModels=false;const id=STTM[LS.get('sttModel','base')].id;
+  const pc={progress_callback:x=>{if(x.status==='progress'&&x.total)onp&&onp(Math.round(x.loaded/x.total*100))}};let p=null;
+  if('gpu' in navigator){try{p=await T.pipeline('automatic-speech-recognition',id,{device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},...pc})}catch(e){p=null}}
+  if(!p)p=await T.pipeline('automatic-speech-recognition',id,{device:'wasm',dtype:'q8',...pc});LS.set('sttReady',LS.get('sttModel','base'));stt=p;return p})();
+ try{return await sttLoading}catch(e){sttLoading=null;throw e}}
+const vset=t=>{vbusy=t;const e=$('#vst');if(e)e.textContent=t};
+async function recToggle(){if(rec){if(rec.state!=='inactive')rec.stop();return}
+ if(vbusy&&/Listening back|Getting/.test(vbusy))return;
+ let ms;try{ms=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})}catch(e){return say('I can\'t hear you. Allow the microphone for this page (the icon in the address bar) and try again. 🐬','busy')}
+ rec=new MediaRecorder(ms);recChunks=[];rec.ondataavailable=e=>{if(e.data.size)recChunks.push(e.data)};rec.onstop=()=>{ms.getTracks().forEach(t=>t.stop());recDone()};
+ rec.start();recT0=Date.now();vset('Listening…');reNote();say('I\'m listening. Talk me through the visit. 🐬');
+ recTimer=setInterval(()=>{const s=Math.round((Date.now()-recT0)/1000),e=$('#vtime');if(e)e.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(s>=600&&rec)rec.stop()},500);
+ if(!stt)loadSTT().catch(()=>{})}
+async function recDone(){clearInterval(recTimer);const r=rec,chunks=recChunks;rec=null;recChunks=[];reNote();
+ try{vset('Getting my ears ready…');const p=await loadSTT(n=>vset(`Getting my ears ready… ${n}% (first time only)`));
+  vset('Listening back…');const ac=new AudioContext({sampleRate:16000}),ab=await ac.decodeAudioData(await new Blob(chunks,{type:r.mimeType}).arrayBuffer());
+  let pcm=ab.getChannelData(0);if(ab.numberOfChannels>1){const b=ab.getChannelData(1),m=new Float32Array(pcm.length);for(let i=0;i<pcm.length;i++)m[i]=(pcm[i]+b[i])/2;pcm=m}ac.close();chunks.length=0;
+  const out=await p(pcm,{chunk_length_s:30,stride_length_s:5});const t=fixHeard((out.text||'').trim());
+  if(!t||/^\[?(blank_audio|silence)\]?$/i.test(t)){vset('');reNote();return say('I didn\'t catch anything. Try again a little closer to the mic. 🐬','busy')}
+  dictTxt=(dictTxt?dictTxt+' ':'')+t;vset('');reNote();say('Got it! Check what I heard, then tap Fill note. 🐬')}
+ catch(e){vset('');reNote();say('My ears didn\'t load. Check the internet for the one-time download, then try again. 🐬','busy');console.error(e)}}
+function reNote(){if(!$('#v-note')||$('#v-note').hidden)return;const y=scrollY;render('note');scrollTo(0,y)}
+const NUMW={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function fixHeard(t){return t.replace(/\b(camps?|kemps?|kemp s)\b/gi,"Kemp's").replace(/\bspurlings?\b/gi,"Spurling's").replace(/\byeomans?\b/gi,"Yeoman's").replace(/\b(fabere|fabre|fab or)\b/gi,'FABER').replace(/\b(gainsland|ganslen|gaenslens?|gainslens?)\b/gi,"Gaenslen's").replace(/\badsons?\b/gi,"Adson's")
+ .replace(/\bs\.?\s?i\.?\b(?=\s|,|\.|$)/gi,'SI').replace(/\b(e[\s-]?stim|estim|e\.m\.s\.?)\b/gi,'EMS').replace(/\bq\.?\s?l\b/gi,'QL').replace(/\bs\.?c\.?m\b/gi,'SCM')
+ .replace(/\b([ctl])[\s-]?(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|1[0-2]|[1-9])\b/gi,(m,a,b)=>a.toUpperCase()+(NUMW[b.toLowerCase()]??b))}
+function dictFill(raw){const T=raw.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi,m=>NUMW[m.toLowerCase()]).replace(/(\d)\s*percent/gi,'$1%');
+ const low=T.toLowerCase(),S=low.split(/(?<=[.!?;])\s+|\n+/).map(x=>x.trim()).filter(Boolean),got=[];
+ const add=(k,v)=>{if(Array.isArray(N[k])){if(!N[k].includes(v)){N[k].push(v);got.push(v)}}else if(N[k]!==v){N[k]=v;got.push(v)}};
+ const any=(re,f)=>S.filter(s=>re.test(s)).forEach(f);
+ // subjective
+ if(/new patient/.test(low))add('visit','New patient exam');else if(/re-?exam|re-?evaluation visit/.test(low))add('visit','Re-examination');else if(/flare/.test(low))add('visit','Acute flare-up');else if(/follow[- ]?up/.test(low))add('visit','Follow-up visit');
+ [[/\bneck\b|cervicalgia/,'Neck pain'],[/low(er)? back|lumbar pain/,'Low back pain'],[/mid(dle)?[- ]back/,'Mid back pain'],[/upper back/,'Upper back pain'],[/headache|migraine/,'Headaches'],[/shoulder pain/,'Shoulder pain'],[/hip pain/,'Hip pain'],[/\bsi joint pain|sacroiliac pain/,'SI joint pain'],[/sciatica|radiat\w* (down|into) (the )?(leg|foot|buttock)|leg (pain|numbness|tingling)/,'Radiating leg symptoms'],[/radiat\w* (down|into) (the )?(arm|hand)|arm (pain|numbness|tingling)/,'Radiating arm symptoms'],[/maintenance|wellness/,'Wellness / maintenance']].forEach(([r,v])=>{if(r.test(low)){add('complaints',v);autoSuggest(v)}});
+ const cs=S.filter(s=>/pain|ache|symptom|complain|present/.test(s)).join(' ');if(/\bbilateral|both sides/.test(cs))add('side','Bilateral');else{if(/\bleft\b/.test(cs))add('side','Left');if(/\bright\b/.test(cs))add('side','Right')}
+ [['sharp','sharp'],['dull','dull'],['ach','aching'],['burn','burning'],['stab','stabbing'],['throb','throbbing'],['stiff','stiff'],['numb','numbness'],['tingl','tingling']].forEach(([w,v])=>{if(new RegExp('\\b'+w).test(cs))add('quality',v)});
+ const fq=cs.match(/\b(constant|frequent|intermittent|occasional)/);if(fq)add('freq',fq[1]);
+ const pn=low.match(/pain[^.;]{0,25}?\b(10|[0-9])\s*(?:out of|\/|over)\s*10/)||low.match(/\b(10|[0-9])\s*(?:out of|\/)\s*10/);if(pn){N.now=pn[1];got.push('pain '+pn[1])}
+ const pv=low.match(/(?:was|from|previously|last (?:visit|time)[^0-9]{0,12})\s*(?:a\s)?(10|[0-9])(?:\s*(?:out of|\/)\s*10)?(?:\s*(?:last|at the last|previous)\s*(?:visit|time))?/);if(pv&&pn&&pv[1]!==pn[1]&&/last|previous|was|from/.test(pv[0])){N.prev=pv[1];got.push('last '+pv[1])}
+ const pc=low.match(/(\d{1,3})%\s*(better|improv)/)||low.match(/(?:better|improv\w*)\s*(?:by\s)?(?:about\s)?(\d{1,3})%/);
+ if(pc){N.progress='Improved';N.pct=pc[1];got.push(pc[1]+'% better')}else if(/feel\w* better|has improved|is improving|improvement/.test(low))add('progress','Improved');else if(/no change|unchanged|about the same|same as last/.test(low))add('progress','Unchanged');else if(/getting worse|feels worse|worse since|has worsened/.test(low))add('progress','Worse');else if(/new patient/.test(low))add('progress','Initial visit');
+ const AG=[[/sit/,'prolonged sitting'],[/stand/,'standing'],[/bend/,'bending'],[/lift/,'lifting'],[/walk/,'walking'],[/sleep|lying/,'sleeping'],[/computer|desk|typing/,'computer work'],[/driv/,'driving'],[/exercis|workout|gym|running/,'exercise'],[/turn\w* (the |her |his )?head/,'turning the head'],[/looking down|phone/,'looking down']];
+ const RL=[[/\brest/,'rest'],[/heat/,'heat'],[/\bice\b/,'ice'],[/stretch/,'stretching'],[/movement|moving/,'movement'],[/adjust/,'adjustments'],[/ibuprofen|advil|motrin|tylenol|aleve|naproxen|otc|over the counter|medication/,'OTC medication'],[/position/,'position change']];
+ S.forEach(s=>{const w=s.match(/(worse|aggravat\w*|hurts more|increase\w*)\s*(with|by|when|from|after)\s*(.*)/),b=s.match(/(better|reliev\w*|helps|eased|eases)\s*(with|by|when|from|after)\s*(.*)/);
+  if(w){const seg=b&&b.index>w.index?w[3].slice(0,b.index-w.index):w[3];AG.forEach(([r,v])=>{if(r.test(seg))add('aggr',v)})}
+  if(b){const seg=w&&w.index>b.index?b[3].slice(0,w.index-b.index):b[3];RL.forEach(([r,v])=>{if(r.test(seg))add('rel',v)})}
+  if(/trouble|difficult|hard to|can't|cannot|unable/.test(s))[[/sleep/,'difficulty sleeping'],[/sit/,'difficulty sitting'],[/stand/,'difficulty standing'],[/driv/,'difficulty driving'],[/computer|desk/,'difficulty working at a computer'],[/exercis|gym|workout/,'limited exercise'],[/house|chore/,'difficulty with household tasks'],[/lift|carry/,'difficulty lifting']].forEach(([r,v])=>{if(r.test(s))add('func',v)})});
+ // objective
+ [[/forward head/,'forward head posture'],[/rounded shoulders/,'rounded shoulders'],[/high (left|l) shoulder|left shoulder (is )?high/,'high shoulder L'],[/high (right|r) shoulder|right shoulder (is )?high/,'high shoulder R'],[/high (left|l) (iliac|hip|crest)|left (iliac crest|hip) (is )?high/,'high iliac crest L'],[/high (right|r) (iliac|hip|crest)|right (iliac crest|hip) (is )?high/,'high iliac crest R'],[/increased lumbar lordosis|hyperlordosis/,'increased lumbar lordosis'],[/loss of (cervical )?(curve|lordosis)|decreased cervical lordosis|straight(ening)? (of the )?neck/,'decreased cervical lordosis'],[/antalgic/,'antalgic lean']].forEach(([r,v])=>{if(r.test(low))add('posture',v)});
+ const MU=[[/cervical paraspinal/,'cervical paraspinals'],[/suboccipital/,'suboccipitals'],[/upper trap/,'upper trapezius'],[/levator/,'levator scapulae'],[/rhomboid/,'rhomboids'],[/thoracic paraspinal/,'thoracic paraspinals'],[/lumbar paraspinal|lumbar erector/,'lumbar paraspinals'],[/quadratus|\bql\b/,'quadratus lumborum'],[/glute(us)? med/,'gluteus medius'],[/piriformis/,'piriformis'],[/\bscm\b|sternocleido/,'SCM'],[/pec(toralis)? minor/,'pectoralis minor']];
+ any(/palpat|tender|hypertonic|tight|spasm|trigger point/,s=>{MU.forEach(([r,v])=>{if(r.test(s))add('muscles',v)});[[/tender/,'tenderness'],[/hypertonic|tight/,'hypertonicity'],[/trigger point/,'trigger points'],[/spasm/,'spasm'],[/edema|swelling/,'edema'],[/fixation/,'fixation']].forEach(([r,v])=>{if(r.test(s))add('palp',v)})});
+ any(/range of motion|\brom\b|motion/,s=>['Cervical','Thoracic','Lumbar'].forEach(R=>{const m=s.match(new RegExp(R.toLowerCase()+'[^.;,]*'));if(!m)return;const c=m[0];const v=/full|normal|wnl|within normal/.test(c)?'WNL':/pain/.test(c)?'reduced with pain':/reduc|decreas|limit|restrict/.test(c)?'reduced':'';if(v&&N.rom[R]!==v){N.rom[R]=v;got.push(R+' ROM')}}));
+ const TS=[["Cervical distraction",/distraction/],["Foraminal compression (Spurling's)",/spurling|foraminal compression/],["Jackson's compression",/jackson/],["Shoulder depression",/shoulder depression/],["Kemp's",/kemp/],["Straight leg raise (SLR)",/straight leg|\bslr\b/],["Yeoman's",/yeoman/],["Patrick's / FABER",/patrick|faber/],["Ely's",/\bely'?s?\b/],["Gaenslen's",/gaenslen/],["Adson's",/adson/]];
+ S.forEach(s=>{const hits=TS.map(([n,r])=>{const m=s.match(r);return m?{n,i:m.index,e:m.index+m[0].length}:null}).filter(Boolean).sort((a,b)=>a.i-b.i);
+  hits.forEach((h,k)=>{const after=s.slice(h.e,k+1<hits.length?hits[k+1].i:s.length),before=s.slice(k?hits[k-1].e:0,h.i);const pick=c=>/negative|\bneg\b|normal/.test(c)?'negative':/positive|\bpos\b|\+/.test(c)?('positive'+(/\bleft\b/.test(c)?' L':/\bright\b/.test(c)?' R':'')):'';
+   let v=pick(after);if(!v)v=pick(before);if(v&&N.ortho[h.n]!==v){N.ortho[h.n]=v;got.push(h.n)}})});
+ if(/(all )?other (ortho\w* )?tests? (were |are )?negative|rest (of the tests )?(were |are )?negative|everything else (was |is )?negative/.test(low)){C.ortho.forEach(t=>{if(!N.ortho[t])N.ortho[t]='negative'});got.push('other tests negative')}
+ const SEG=[];(T.match(/\b[CTL](1[0-2]|[1-9])\b/g)||[]).forEach(x=>{if(C.segs.includes(x))SEG.push(x)});if(/\bocciput|\bocc\b|\bc0\b/.test(low))SEG.push('C0/Occ');if(/sacrum|sacral subluxation/.test(low))SEG.push('Sacrum');if(/left SI|left sacroiliac/i.test(T))SEG.push('L SI');if(/right SI|right sacroiliac/i.test(T))SEG.push('R SI');if(/coccyx/.test(low))SEG.push('Coccyx');SEG.forEach(x=>add('segs',x));
+ if(/neuro\w*( exam| screen\w*)? (is |was )?(normal|intact|within normal|wnl|unremarkable|negative)|reflexes (are |were )?(normal|intact|2\+)/.test(low)&&!N.neuro){N.neuro=true;got.push('neuro normal')}
+ // assessment
+ [[/responding well/,'responding well to care'],[/as expected/,'responding as expected'],[/slowly improving/,'slowly improving'],[/plateau/,'plateaued'],[/not responding/,'not responding as expected'],[/stable/,'condition stable']].some(([r,v])=>{if(r.test(low)){add('response',v);return true}});
+ if(N.side.includes('Right')&&N.complaints.includes('Radiating leg symptoms'))add('dx','M54.31');if(N.cmt.includes('Pelvic')||N.segs.some(x=>/SI$/.test(x)))add('dx','M99.05');if(N.cmt.includes('Sacral')||N.segs.includes('Sacrum'))add('dx','M99.04');if(N.side.includes('Left')&&N.complaints.includes('Radiating leg symptoms'))add('dx','M54.32');
+ // plan
+ any(/adjust|manipulat|\bcmt\b|treated|corrected/,s=>[['cervical','Cervical'],['thoracic','Thoracic'],['lumbar','Lumbar'],['sacr','Sacral'],['pelvi','Pelvic'],['\\bsi\\b','Pelvic']].forEach(([w,v])=>{if(new RegExp(w).test(s))add('cmt',v)}));
+ [[/diversified/,'Diversified'],[/gonstead/,'Gonstead'],[/thompson|drop table/,'Thompson drop table'],[/activator/,'Activator'],[/flexion[- ]distraction|cox/,'Flexion-distraction'],[/palmer/,'Palmer package'],[/instrument/,'Instrument-assisted']].some(([r,v])=>{if(r.test(low)){add('technique',v);return true}});
+ any(/extraspinal|adjust/,s=>[['shoulder','Shoulder'],['\\bhip\\b','Hip'],['knee','Knee'],['ankle','Ankle'],['wrist','Wrist'],['\\brib','Rib'],['\\btmj\\b|jaw','TMJ']].forEach(([w,v])=>{if(new RegExp(w).test(s)&&/extraspinal|adjust\w* (the )?(left |right )?(shoulder|hip|knee|ankle|wrist|ribs?|tmj|jaw)/.test(s))add('extra',v)}));
+ const TH=[["EMS (unattended)",/\bems\b|electric\w* stim|e-?stim|tens/],["Mechanical traction",/traction/],["Therapeutic exercise",/therapeutic exercise|ther ex/],["Neuromuscular re-education",/neuromuscular|re-?education/],["Manual therapy / soft tissue",/soft tissue|manual therapy|massage|myofascial|graston|iastm/],["Ultrasound",/ultrasound/],["Hot/cold pack",/hot pack|cold pack|moist heat|hydrocollator/],["Kinesio taping",/kinesio|\bkt\b|taping|taped/]];
+ S.forEach(s=>{const hits=TH.map(([n,r])=>{const m=s.match(r);return m?{n,i:m.index,e:m.index+m[0].length}:null}).filter(Boolean).sort((a,b)=>a.i-b.i);
+  hits.forEach((h,k)=>{add('therapy',h.n);const seg=s.slice(h.e,k+1<hits.length?hits[k+1].i:s.length),mm=seg.match(/(\d{1,2})\s*(min|minute)/)||s.slice(k?hits[k-1].e:0,h.i).match(/(\d{1,2})\s*(min|minute)s?\s*(of\s*)?$/);if(mm)N.therapyMin[h.n]=mm[1]})});
+ any(/home|at home|recommend|advised|instructed|told/,s=>[[/\bice\b/,'ice 15-20 min as needed'],[/heat/,'heat 15-20 min as needed'],[/stretch/,'prescribed home stretches'],[/core/,'core strengthening exercises'],[/posture|ergonomic|workstation/,'postural correction at workstation'],[/stay active|avoid (prolonged )?sitting/,'stay active, avoid prolonged sitting'],[/hydrat|water/,'hydration'],[/supplement/,'supplement recommendations reviewed'],[/sleep|pillow/,'sleep positioning advice']].forEach(([r,v])=>{if(r.test(s))add('home',v)}));
+ const fr=low.match(/\b(once|1 time|1x|twice|2 times|2x|three times|3 times|3x)\s*(a|per)\s*week/);if(fr)add('freqPlan',({once:'1x','1 time':'1x','1x':'1x',twice:'2x','2 times':'2x','2x':'2x','three times':'3x','3 times':'3x','3x':'3x'}[fr[1]]||'2x')+'/week');else if(/every (2|other) weeks?/.test(low))add('freqPlan','maintenance every 2 weeks');else if(/monthly|once a month/.test(low))add('freqPlan','maintenance monthly');else if(/as needed|\bprn\b/.test(low))add('freqPlan','as needed');
+ const wk=low.match(/for (\d{1,2}) weeks/);if(wk){N.weeks=wk[1];got.push(wk[1]+' weeks')}
+ const re=low.match(/re-?eval\w*\s*(?:in\s)?(\d{1,2}\s*(?:weeks?|days?|visits?|months?))/);if(re){N.reeval=re[1];got.push('re-eval')}
+ const nx=low.match(/(?:next visit|see (?:her|him|them|the patient) (?:again|back)?|return)\s*(?:is\s)?(?:in\s|on\s)?(\d{1,2}\s*(?:days?|weeks?)|monday|tuesday|wednesday|thursday|friday|saturday|tomorrow)/);if(nx){N.next=nx[1];got.push('next visit')}
+ if(N.cmt.includes('Pelvic'))add('dx','M99.05');if(N.cmt.includes('Sacral'))add('dx','M99.04');if(N.cmt.includes('Cervical'))add('dx','M99.01');if(N.cmt.includes('Thoracic'))add('dx','M99.02');if(N.cmt.includes('Lumbar'))add('dx','M99.03');
+ return got}
+async function dictWrite(){const t=dictTxt.trim();if(!t)return;const b=$('#vai');if(b)b.disabled=true;vset('Writing it up with the AI on this computer…');
+ try{dictFill(t);const {out,lost}=await aiRewrite(noteText(),t);aiText=out+(lost.length?`\n\n[Dolphine check: please re-add these codes: ${lost.join(', ')}]`:'');dictTxt='';vset('');reNote();say('Written from your words! Read it over and edit the preview before you copy. 🐬')}
+ catch(e){vset('');reNote();say('The writing AI isn\'t set up on this computer yet. Use Fill note, or set it up in the Dolphine AI tab. 🐬','busy')}}
+document.addEventListener('keydown',e=>{if(e.key==='F9'){e.preventDefault();if($('#v-note').hidden)render('note');recToggle()}});
 
 /* ---------- today: schedule, reminders, ntfy ---------- */
 function vToday(){
@@ -321,7 +418,9 @@ function vSet(){const P=LS.get('phr',{}),topic=LS.get('topic','');
  <p style="font-size:12px;color:var(--dim)">Alerts only contain your reminder text, never patient information. Keep this topic name private.</p>
  <div class="row"><button class="btn pri" id="test">Send test</button><button class="btn" id="newtopic">New topic name</button><label><input type="checkbox" id="push" ${LS.get('push',true)?'checked':''}> Phone alerts on</label></div>
  <div class="row" style="margin-top:8px"><button class="btn" id="perm">Allow Windows pop-ups</button></div><h3>End-of-day notes check</h3><div class="row"><input type="time" id="nudge" value="${LS.get('nudgeAt','17:30')}"> <span style="font-size:13px;color:var(--dim)">Dolphine tells your phone how many notes are left (counts only).</span></div></div></div>
- <div><div class="card"><h2>🧩 Jane setup</h2>
+ <div><div class="card"><h2>🎙️ Voice</h2><p style="font-size:14px">Ears: <select id="sttm">${Object.entries(STTM).map(([k,m])=>`<option value="${k}" ${LS.get('sttModel','base')===k?'selected':''}>${m.label}</option>`).join('')}</select></p>
+ <p style="font-size:13px;color:var(--dim)">The speech model downloads once, then runs on this computer. Recordings stay in memory only while Dolphine turns them into text, then they are deleted. Nothing you say is sent anywhere. Press F9 on the Note tab to start and stop.</p></div>
+ <div class="card"><h2>🧩 Jane setup</h2>
  <p style="font-size:14px">Charting software: <select id="emr"><option value="jane" ${LS.get('emr','jane')==='jane'?'selected':''}>Jane</option><option value="other" ${LS.get('emr','jane')!=='jane'?'selected':''}>Other (one block of text)</option></select></p>
  <ol style="font-size:14px"><li><b>Intake → Dolphine:</b> in Jane, open the patient's chart, open their submitted intake form, select the answers, copy, and paste into <b>📥 From Jane intake</b> on the Note tab. Dolphine fills the Subjective and erases the paste.</li>
  <li><b>Dolphine → Jane:</b> start a New Chart Entry with your SOAP template (the community <i>Chiro Daily SOAP</i> template has separate S, O, A, P boxes). Tap <b>📋 S</b>, paste into Subjective, then O, A, P. Then <b>✅ Done</b>, and sign the entry in Jane.</li>
@@ -339,6 +438,7 @@ function bindSet(){
  $('#push').onchange=e=>LS.set('push',e.target.checked);
  $('#nudge').onchange=e=>LS.set('nudgeAt',e.target.value);
  $('#perm').onclick=async()=>{if('Notification' in window){const p=await Notification.requestPermission();say(p==='granted'?'Pop-ups allowed! 🐬':'Pop-ups are blocked in this browser.')}};
+ $('#sttm').onchange=e=>{LS.set('sttModel',e.target.value);stt=null;sttLoading=null;say('Okay! I\'ll download those ears the next time you talk to me. 🐬')};
  $('#emr').onchange=e=>{LS.set('emr',e.target.value);say(e.target.value==='jane'?'Jane mode on. I\'ll give you S, O, A and P separately. 🐬':'Okay, one block of text it is. 🐬')};
  $('#v-set').addEventListener('click',async e=>{const b=e.target.closest('[data-jph]');if(!b)return;await clip(JPH[+b.dataset.jph][1]);b.textContent='✓';say('Copied. Paste it as the phrase text in Jane. 🐬')});
  $('#savephr').onclick=()=>{LS.set('phr',{header:$('#hdr').value,footer:$('#ftr').value});say('Saved your note style! 🐬')};
@@ -437,7 +537,7 @@ function codesIn(t){return (t.match(/\b(?:[A-Z]\d{2}(?:\.[0-9A-Z]{1,4})?|\d{5})\
 async function aiRewrite(draft,rough){
  const e=await loadAI(p=>{const el=$('#aist');if(el)el.textContent=p.text});
  const style={concise:'Use short bullet points under each heading.',standard:'Use short paragraphs under each heading.',detailed:'Use complete, thorough sentences under each heading.'}[LS.get('style','standard')];
- const r=await e.chat.completions.create({messages:[{role:'system',content:SYS+'\n'+style},{role:'user',content:`DRAFT NOTE:\n${draft}\n\nDOCTOR'S EXTRA SHORTHAND:\n${rough||'(none)'}`}],temperature:0.2,max_tokens:1000});
+ const r=await e.chat.completions.create({messages:[{role:'system',content:SYS+'\n'+style},{role:'user',content:`DRAFT NOTE:\n${draft}\n\nDOCTOR'S DICTATION OR SHORTHAND (facts to include):\n${rough||'(none)'}`}],temperature:0.2,max_tokens:1000});
  let out=(r.choices[0].message.content||'').trim();
  const lost=[...new Set(codesIn(draft))].filter(c=>!out.includes(c));
  return {out,lost};
