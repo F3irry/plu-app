@@ -39,6 +39,8 @@ textarea{width:100%;min-height:54px;resize:vertical}
 table{border-collapse:collapse;width:100%}td{padding:6px 4px;border-bottom:1px solid #e3eef4}
 .log{max-height:300px;overflow:auto}.msg{margin:6px 0;padding:8px 12px;border-radius:12px;max-width:80%}.me{background:var(--foam);margin-left:auto}.her{background:#fff;border:1px solid #d7e6ee}
 .ortho td:first-child{width:52%}
+.jane{margin-top:10px;padding:10px;border-radius:12px;background:var(--foam)}
+#intk summary{cursor:pointer;list-style:none}
 </style>
 </head>
 <body>
@@ -108,7 +110,7 @@ function noteText(){
   let s=`Patient presents for a ${N.visit.toLowerCase()} reporting ${list(N.complaints.map(c=>c.toLowerCase()))}`;
   if(N.side.length) s+=` (${list(N.side.map(x=>x.toLowerCase()))})`;
   if(N.quality.length) s+=`, described as ${list(N.quality)}`;
-  if(N.freq) s+=` and ${N.freq}`;
+  if(N.freq) s+=`${N.quality.length?',':''} ${N.quality.length?'and ':''}${N.freq} in nature`;
   s+='.'; sub.push(s);
  } else if(N.visit) sub.push(`Patient presents for a ${N.visit.toLowerCase()}.`);
  if(N.now!=='') sub.push(`Pain is rated ${N.now}/10 today${N.prev!==''?` (previously ${N.prev}/10)`:''}.`);
@@ -154,7 +156,7 @@ const chips=(key,opts,{multi=true,cls=''}={})=>`<div class="chips">${opts.map(o=
 function vNote(){
  const ortho=C.ortho.map(t=>`<tr><td>${esc(t)}</td><td><div class="chips">${['positive L','positive R','positive','negative'].map(v=>`<button class="chip ${N.ortho[t]===v?(v==='negative'?'neg':'pos'):''}" data-ortho="${esc(t)}" data-v="${v}">${v}</button>`).join('')}</div></td></tr>`).join('');
  const rom=Object.keys(C.rom).map(r=>`<div class="row" style="margin:4px 0"><b style="width:80px">${r}</b>${['WNL','reduced','reduced with pain'].map(v=>`<button class="chip ${N.rom[r]===v?'on':''}" data-rom="${r}" data-v="${v}">${v}</button>`).join('')}</div>`).join('');
- return `${quickBar()}<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
+ return `${quickBar()}${intakeCard()}<div class="priv">🔒 Dolphine never saves or sends patient information. No names, birth dates or account numbers here. The note is erased after you copy it into the chart.</div>
  <div class="grid2" style="margin-top:12px"><div>
  <div class="card"><h2>S: Subjective</h2><h3>Visit</h3>${chips('visit',C.visit,{multi:false})}
  <h3>Complaint</h3>${chips('complaints',C.complaint)}<h3>Side</h3>${chips('side',C.side)}<h3>Quality</h3>${chips('quality',C.quality)}<h3>Frequency</h3>${chips('freq',C.freq,{multi:false})}
@@ -175,7 +177,7 @@ function vNote(){
  <h3>Anything else</h3><textarea data-f="plan">${esc(N.plan)}</textarea></div>
  </div><div><div class="card sticky"><div class="row" style="justify-content:space-between"><h2>Note preview</h2><div class="seg">${['concise','standard','detailed'].map(s=>`<button data-style="${s}" class="${LS.get('style','standard')===s?'on':''}">${s}</button>`).join('')}</div></div>
  <div id="phiw" class="warn"></div><div id="out"></div>
- <div class="row" style="margin-top:10px"><button class="btn big" id="polish" title="Rewrites the note with the AI that runs on this computer">✨ Polish wording</button><span id="aist" style="font-size:12px;color:var(--dim)"></span></div><div class="row" style="margin-top:8px"><button class="btn pri big" id="copy">📋 Copy note &amp; clear</button><button class="btn" id="clr">Start over</button></div>
+ <div class="row" style="margin-top:10px"><button class="btn big" id="polish" title="Rewrites the note with the AI that runs on this computer">✨ Polish wording</button><span id="aist" style="font-size:12px;color:var(--dim)"></span></div>${LS.get('emr','jane')==='jane'?`<div class="jane"><b>Paste into Jane</b><span style="font-size:12px;color:var(--dim)"> · one box at a time in your SOAP template</span><div class="row" style="margin-top:6px">${['S','O','A','P'].map(k=>`<button class="btn" id="j${k}" data-jsec="${k}">📋 ${k}</button>`).join('')}<button class="btn pri" id="jdone">✅ Done, clear note</button></div></div>`:''}<div class="row" style="margin-top:8px"><button class="btn ${LS.get('emr','jane')==='jane'?'':'pri '}big" id="copy">📋 Copy whole note &amp; clear</button><button class="btn" id="clr">Start over</button></div>
  <p style="font-size:12px;color:var(--dim)">Codes are suggestions. Verify against documentation and payer rules before billing.</p></div></div></div>`;
 }
 function refreshOut(){autoFill();const t=aiText||noteText();$('#out').textContent=t;$('#out').contentEditable=aiText?'true':'false';
@@ -185,7 +187,7 @@ function refreshOut(){autoFill();const t=aiText||noteText();$('#out').textConten
 function bindNote(){
  const v=$('#v-note');
  v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
-  if(!['polish','copy'].includes(b.id))aiText='';
+  if(!['polish','copy','jdone'].includes(b.id)&&!b.dataset.jsec)aiText='';
   if(b.dataset.k){const k=b.dataset.k,val=b.dataset.v;if(b.dataset.m==='1')TOG(N[k],val);else N[k]=N[k]===val?'':val;
    if(k==='complaints') autoSuggest(val);}
   else if(b.dataset.ortho){N.ortho[b.dataset.ortho]=N.ortho[b.dataset.ortho]===b.dataset.v?'':b.dataset.v}
@@ -198,6 +200,9 @@ function bindNote(){
   else if(b.id==='shortgo'){parseShort($('#short').value)}
   else if(b.id==='polish'){return polishNote()}
   else if(b.dataset.style){LS.set('style',b.dataset.style)}
+  else if(b.dataset.jsec){return copySec(b.dataset.jsec,b)}
+  else if(b.id==='jdone'){return copyNote(true)}
+  else if(b.id==='intakego'){return intakeFill()}
   else if(b.id==='copy'){return copyNote()}
   else if(b.id==='clr'){if(confirmClear())return;}
   else return;
@@ -213,13 +218,47 @@ function autoSuggest(c){
  s.m.forEach(x=>ON(N.muscles,x)||N.muscles.push(x));if(!ON(N.cmt,s.r))N.cmt.push(s.r);(s.dx||[]).forEach(d=>ON(N.dx,d)||N.dx.push(d));
 }
 function confirmClear(){N=blank();aiText='';say('Fresh note, ready when you are! 🐬');return false}
-async function copyNote(){
+async function copyNote(skip){
  const t=aiText?$('#out').innerText:noteText();aiText='';
- try{await navigator.clipboard.writeText(t)}catch{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+ if(!skip)await clip(t);
  const d=LS.get('day',{date:today(),notes:0});if(d.date!==today()){d.date=today();d.notes=0}d.notes++;LS.set('day',d);
  N=blank();render('note');scrollTo(0,0);
- say(`Copied! Paste it into the chart. That's ${d.notes} note${d.notes>1?'s':''} today. Erased from Dolphine. 🐬💙`);
+ say(`${skip?'All done!':'Copied! Paste it into the chart.'} That's ${d.notes} note${d.notes>1?'s':''} today. Erased from Dolphine. 🐬💙`);
 }
+
+
+async function clip(t){try{await navigator.clipboard.writeText(t)}catch{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}}
+function secs(t){const o={},re=/^(S: SUBJECTIVE|O: OBJECTIVE|A: ASSESSMENT|P: PLAN)\s*$/gm,m=[...t.matchAll(re)];m.forEach((x,i)=>{const end=i+1<m.length?m[i+1].index:t.length;let body=t.slice(x.index+x[0].length,end).trim();const f=(LS.get('phr',{}).footer||'').trim();if(i===m.length-1&&f&&body.endsWith(f))body=body.slice(0,-f.length).trim();o[x[1][0]]=body==='-'?'':body});return o}
+async function copySec(k,b){const t=aiText?$('#out').innerText:noteText(),o=secs(t);if(!(k in o)){await clip(t);return say('I could not split this one into sections, so I copied the whole note. 🐬')}
+ await clip(o[k]||'');b.textContent='✓ '+k;b.classList.add('pri');const nx={S:'O',O:'A',A:'P'}[k];say(o[k]?(nx?`${k} copied. Paste it into ${({S:'Subjective',O:'Objective',A:'Assessment',P:'Plan'})[k]} in Jane, then tap ${nx}. 🐬`:'Plan copied! Paste it, then tap ✅ Done. 🐬'):`${k} is empty, so there is nothing to paste there. 🐬`)}
+const JPH=[['.dneuro','Neurological screening: deep tendon reflexes, dermatomal sensation and myotomal strength within normal limits.'],['.dtol','Patient tolerated treatment well with no adverse reactions.'],['.dimp','Patient reports improvement since the last visit.'],['.dsame','Patient reports no significant change since the last visit.'],['.dhome','Home care: prescribed home stretches and ice 15-20 min as needed.'],['.dconsent','Risks, benefits and alternatives of care were discussed, and the patient consented to treatment.'],['.dprog','Patient is progressing as expected. Continue current treatment plan.']];
+function intakeCard(){return `<details class="card" id="intk" ${LS.get('intkOpen',false)?'open':''}><summary><h2 style="display:inline">📥 From Jane intake</h2> <span style="font-size:12px;color:var(--dim)">new patient? paste their intake answers</span></summary>
+ <p style="font-size:13px;color:var(--dim);margin:8px 0">In Jane: patient chart › intake form › select the answers › copy. Paste below. Dolphine drops names, birth dates, phone numbers, emails, addresses and insurance lines, fills what it is sure of, then erases the paste.</p>
+ <textarea id="intake" rows="6" style="width:100%" placeholder="Paste intake answers here"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="intakego">Fill note from intake</button></div></details>`}
+function intakeFill(){const raw=($('#intake')||{}).value||'';if(!raw.trim())return say('Paste the intake answers first. 🐬');
+ const ID=/\b(name|first|last|middle|preferred|birth|dob|age|sex|gender|pronoun|phone|cell|mobile|email|e-mail|address|street|city|state|zip|postal|insurance|policy|member|group|ssn|social security|emergency|contact|employer|occupation|referr|signature|guardian|spouse|parent|pharmacy|physician|doctor|account)\b/i;
+ const PHI=/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{3}-\d{2}-\d{4}\b|\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}|[\w.+-]+@[\w-]+\.[\w.]+|\b\d{5}(-\d{4})?\b/g;
+ const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),pairs=[];let dropped=0;
+ for(let i=0;i<lines.length;i++){const l=lines[i];let q,a;const c=l.match(/^(.{3,140}?)[:?]\s+(.+)$/);
+  if(c){q=c[1];a=c[2]}else if(/[?:]$/.test(l)&&lines[i+1]&&!/[?:]$/.test(lines[i+1])){q=l;a=lines[++i]}else{q='';a=l}
+  if(ID.test(q)){dropped++;continue}a=a.replace(PHI,'[removed]');pairs.push({q:q.toLowerCase(),a})}
+ const all=pairs.map(p=>p.q+' '+p.a).join(' \n ').toLowerCase(),got=[];const fill=(k,v)=>{if(Array.isArray(N[k])){if(!N[k].includes(v)){N[k].push(v);got.push(v)}}else{N[k]=v;got.push(v)}};
+ const ans=re=>pairs.filter(p=>re.test(p.q)).map(p=>p.a.toLowerCase()).join(' ; ');
+ N.visit='New patient exam';N.progress='Initial visit';
+ [[/\bneck\b|cervical/,'Neck pain'],[/low(er)? back|lumbar|tailbone/,'Low back pain'],[/mid(dle)?[- ]back|thoracic/,'Mid back pain'],[/upper back|between (my |the )?shoulder/,'Upper back pain'],[/headache|migraine/,'Headaches'],[/shoulder pain|\bshoulder\b(?!s? blade)/,'Shoulder pain'],[/\bhips?\b/,'Hip pain'],[/sacroiliac|\bsi joint/,'SI joint pain'],[/sciatica|down (my |the )?leg|leg (pain|numb|tingl)|into (my |the )?(leg|foot|buttock)/,'Radiating leg symptoms'],[/down (my |the )?arm|arm (pain|numb|tingl)|hand (numb|tingl)|into (my |the )?(arm|hand|fingers)/,'Radiating arm symptoms']].forEach(([r,v])=>{if(r.test(all))fill('complaints',v)});
+ if(/\b(both|bilateral)\b/.test(all))fill('side','Bilateral');else{if(/\bleft\b/.test(all))fill('side','Left');if(/\bright side|right (neck|shoulder|hip|leg|arm|low|lower|knee|side)|\bon the right\b/.test(all))fill('side','Right')}
+ [['sharp','sharp'],['dull','dull'],['ach','aching'],['burn','burning'],['stab','stabbing'],['throb','throbbing'],['stiff','stiff'],['tight','tight'],['numb','numbness'],['tingl','tingling']].forEach(([w,v])=>{if(new RegExp('\\b'+w).test(all))fill('quality',v)});
+ const fq=all.match(/\b(constant|frequent|intermittent|occasional)/)||(/comes and goes|on and off/.test(all)?[0,'intermittent']:null);if(fq)fill('freq',fq[1]);
+ const pn=ans(/pain|level|scale|rate|intensity|severity/).match(/\b(10|[0-9])\s*(\/|out of)\s*10\b|^\s*(10|[0-9])\b/)||all.match(/\b(10|[0-9])\s*(\/|out of)\s*10\b/);if(pn){N.now=pn[1]||pn[3];got.push('pain '+N.now+'/10')}
+ const AG=[[/sit/,'prolonged sitting'],[/stand/,'standing'],[/bend/,'bending'],[/lift/,'lifting'],[/walk/,'walking'],[/sleep|lying|bed/,'sleeping'],[/computer|desk|typing/,'computer work'],[/driv/,'driving'],[/exercis|workout|gym|running/,'exercise'],[/turn(ing)? (my |the )?head/,'turning the head'],[/looking down|phone|reading/,'looking down']];
+ const RL=[[/\brest/,'rest'],[/heat|hot|warm/,'heat'],[/\bice|cold/,'ice'],[/stretch/,'stretching'],[/moving|movement|motion/,'movement'],[/adjust|chiropract/,'adjustments'],[/ibuprofen|advil|motrin|tylenol|aleve|naproxen|medication|pain ?killer|otc/,'OTC medication'],[/position/,'position change']];
+ const wa=ans(/worse|aggravat|increase|trigger|make.*(pain|it)/),be=ans(/better|reliev|help|ease|decrease|improve/);
+ AG.forEach(([r,v])=>{if(r.test(wa))fill('aggr',v)});RL.forEach(([r,v])=>{if(r.test(be))fill('rel',v)});
+ const fu=ans(/affect|difficult|limit|daily|activit|function|interfere/);[[/sleep/,'difficulty sleeping'],[/sit/,'difficulty sitting'],[/stand/,'difficulty standing'],[/driv/,'difficulty driving'],[/computer|desk|work/,'difficulty working at a computer'],[/exercis|gym|sport|workout/,'limited exercise'],[/house|chore|clean/,'difficulty with household tasks'],[/lift|carry/,'difficulty lifting']].forEach(([r,v])=>{if(r.test(fu))fill('func',v)});
+ const hist=pairs.filter(p=>/when did|onset|how did|start|began|cause|injur|accident|mechanism|how long|history of (this|the)/.test(p.q)&&p.a.length>1).slice(0,3).map(p=>p.a.replace(/\s+/g,' ').slice(0,220).replace(/[.\s]+$/,'')),goals=pairs.filter(p=>/goal|hope to|expect/.test(p.q)).map(p=>p.a.slice(0,200).replace(/[.\s]+$/,''));
+ const add=[hist.length?'History per intake: '+hist.join('; ')+'.':'',goals.length?'Patient goals: '+goals.join('; ')+'.':''].filter(Boolean).join(' ');if(add){N.subj=(N.subj?N.subj+' ':'')+add;got.push('history')}
+ $('#intake').value='';LS.set('intkOpen',false);aiText='';const y=scrollY;render('note');scrollTo(0,y);
+ say(got.length?`Filled ${got.length} thing${got.length>1?'s':''} from the intake${dropped?` and dropped ${dropped} identifier line${dropped>1?'s':''}`:''}. Check every chip before you copy. The paste is erased. 🐬`:'I could not find symptoms I was sure about, so I filled nothing. Tap them in by hand. 🐬')}
 
 /* ---------- today: schedule, reminders, ntfy ---------- */
 function vToday(){
@@ -282,7 +321,15 @@ function vSet(){const P=LS.get('phr',{}),topic=LS.get('topic','');
  <p style="font-size:12px;color:var(--dim)">Alerts only contain your reminder text, never patient information. Keep this topic name private.</p>
  <div class="row"><button class="btn pri" id="test">Send test</button><button class="btn" id="newtopic">New topic name</button><label><input type="checkbox" id="push" ${LS.get('push',true)?'checked':''}> Phone alerts on</label></div>
  <div class="row" style="margin-top:8px"><button class="btn" id="perm">Allow Windows pop-ups</button></div><h3>End-of-day notes check</h3><div class="row"><input type="time" id="nudge" value="${LS.get('nudgeAt','17:30')}"> <span style="font-size:13px;color:var(--dim)">Dolphine tells your phone how many notes are left (counts only).</span></div></div></div>
- <div><div class="card"><h2>✍️ My note style</h2><h3>Header line (optional)</h3><input id="hdr" style="width:100%" value="${esc(P.header||'')}" placeholder="e.g. ChiroFit Miami · Dr. Chirin Zeaiter, DC">
+ <div><div class="card"><h2>🧩 Jane setup</h2>
+ <p style="font-size:14px">Charting software: <select id="emr"><option value="jane" ${LS.get('emr','jane')==='jane'?'selected':''}>Jane</option><option value="other" ${LS.get('emr','jane')!=='jane'?'selected':''}>Other (one block of text)</option></select></p>
+ <ol style="font-size:14px"><li><b>Intake → Dolphine:</b> in Jane, open the patient's chart, open their submitted intake form, select the answers, copy, and paste into <b>📥 From Jane intake</b> on the Note tab. Dolphine fills the Subjective and erases the paste.</li>
+ <li><b>Dolphine → Jane:</b> start a New Chart Entry with your SOAP template (the community <i>Chiro Daily SOAP</i> template has separate S, O, A, P boxes). Tap <b>📋 S</b>, paste into Subjective, then O, A, P. Then <b>✅ Done</b>, and sign the entry in Jane.</li>
+ <li>Prefer one box? Use <b>Copy whole note</b> instead.</li></ol>
+ <p style="font-size:12px;color:var(--dim)">Dolphine does not log in to Jane. Jane only lets approved partners connect directly, which would need a signed agreement. Copy and paste keeps Dolphine contract-free: nothing leaves this computer.</p>
+ <h3>Optional: Jane Phrases</h3><p style="font-size:13px;color:var(--dim)">In Jane, Phrases are shortcuts that expand while you chart. Add these once (Settings › Phrases in Jane) for quick edits after pasting.</p>
+ <table>${JPH.map((p,i)=>`<tr><td style="width:96px"><code>${p[0]}</code></td><td style="font-size:13px">${esc(p[1])}</td><td style="width:44px"><button class="btn" data-jph="${i}">📋</button></td></tr>`).join('')}</table></div>
+ <div class="card"><h2>✍️ My note style</h2><h3>Header line (optional)</h3><input id="hdr" style="width:100%" value="${esc(P.header||'')}" placeholder="e.g. ChiroFit Miami · Dr. Chirin Zeaiter, DC">
  <h3>Closing line (optional)</h3><input id="ftr" style="width:100%" value="${esc(P.footer||'')}" placeholder="e.g. Electronically signed by Dr. Chirin Zeaiter, DC">
  <p style="font-size:12px;color:var(--dim)">Tell Sarah how you like your notes worded and she can add your own phrases.</p><button class="btn pri" id="savephr">Save</button></div>
  <div class="card"><h2>🔒 Privacy</h2><p style="font-size:14px">Dolphine runs entirely on this computer. Notes live only on screen and are erased when copied or when you click "Start over". Only your settings, reminders and today's note count are saved, and only on this PC.</p></div></div></div>`}
@@ -292,6 +339,8 @@ function bindSet(){
  $('#push').onchange=e=>LS.set('push',e.target.checked);
  $('#nudge').onchange=e=>LS.set('nudgeAt',e.target.value);
  $('#perm').onclick=async()=>{if('Notification' in window){const p=await Notification.requestPermission();say(p==='granted'?'Pop-ups allowed! 🐬':'Pop-ups are blocked in this browser.')}};
+ $('#emr').onchange=e=>{LS.set('emr',e.target.value);say(e.target.value==='jane'?'Jane mode on. I\'ll give you S, O, A and P separately. 🐬':'Okay, one block of text it is. 🐬')};
+ $('#v-set').addEventListener('click',async e=>{const b=e.target.closest('[data-jph]');if(!b)return;await clip(JPH[+b.dataset.jph][1]);b.textContent='✓';say('Copied. Paste it as the phrase text in Jane. 🐬')});
  $('#savephr').onclick=()=>{LS.set('phr',{header:$('#hdr').value,footer:$('#ftr').value});say('Saved your note style! 🐬')};
 }
 const newTopic=()=>'dolphine-'+Array.from(crypto.getRandomValues(new Uint8Array(9)),b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
